@@ -1,6 +1,6 @@
 // Run: node tests/engine.test.js
 const assert = require("assert"), path = require("path"); global.window = global;
-["data/blueprint", "data/q-associate", "data/q-agents", "data/q-build", "data/q-operate", "data/q-extra", "data/q-hard", "data/cards", "engine"].forEach(f => require(path.join(__dirname, "..", f + ".js")));
+["data/blueprint", "data/q-associate", "data/q-agents", "data/q-build", "data/q-operate", "data/q-extra", "data/q-hard", "data/q-more", "data/cards", "engine"].forEach(f => require(path.join(__dirname, "..", f + ".js")));
 const E = Engine, byId = Object.fromEntries(QUESTIONS.map(q => [q.id, q]));
 assert.equal(Object.keys(byId).length, QUESTIONS.length, "question ids are unique");
 assert.equal(new Set(CARDS.map(c => c.id)).size, CARDS.length, "card ids are unique");
@@ -17,6 +17,18 @@ for (const [k, e] of Object.entries(EXAMS)) {
     x.forEach(i => { i.a = byId[i.id].r.map((_, j) => j); });
     assert.equal(E.grade(k, e, x, byId).score, 1000);
     x.forEach(i => { i.a = []; }); assert.equal(E.grade(k, e, x, byId).score, 100);
+  }
+}
+for (const [k, e] of Object.entries(EXAMS)) { // numbered sets: right size and domain mix, and no question in common
+  assert(E.setCount(k, e, QUESTIONS, e.items) >= 2, k + " has two full mocks"); assert(E.setCount(k, e, QUESTIONS, e.items / 2) >= 3, k + " has three half mocks");
+  for (const [n, t] of [[e.items, 2], [e.items / 2, 3]]) {
+    const all = []; for (let s = 1; s <= t; s++) {
+      const l = E.setList(k, e, QUESTIONS, n, s, t); all.push(...l.map(q => q.id));
+      assert.deepEqual(e.d.map((_, i) => l.filter(q => E.domainOf(q, k) === i + 1).length), E.quotas(e, n)); assert.deepEqual(l, E.setList(k, e, QUESTIONS, n, s, t));
+      const x = E.seat(k, e, l); assert.equal(x.length, n); assert.equal(x.filter(i => i.u).length, n === e.items ? e.unscored : 0);
+      if (k === "RF") assert.equal(new Set(l.map(q => E.scenarioOf(q, k))).size, 6, "all scenarios");
+    }
+    assert.equal(new Set(all).size, n * t, "no question in two sets");
   }
 }
 { // a 15-question mock saved by an old version, with 2 unscored marks and 1 miss, now counts all 15

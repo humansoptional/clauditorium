@@ -41,6 +41,28 @@
     quotas(exam, n).forEach(function (c, i) {
       qs = qs.concat(pick(questions.filter(function (q) { return inDomain(q, key, i + 1); }), c, seen));
     });
+    return seat(key, exam, qs);
+  }
+  // How many mocks of n questions fit in the bank with no question in common.
+  function setCount(key, exam, questions, n) {
+    return Math.min.apply(null, quotas(exam, n).map(function (c, i) { return Math.floor(questions.filter(function (q) { return inDomain(q, key, i + 1); }).length / c); }));
+  }
+  // The fixed question list of numbered set s (from 1) out of total. Hard questions are spread evenly, the rest follow file order.
+  function setList(key, exam, questions, n, s, total) {
+    var out = [];
+    quotas(exam, n).forEach(function (c, i) {
+      var pool = questions.filter(function (q) { return inDomain(q, key, i + 1); }), sets = [], j;
+      for (j = 0; j < total; j++) sets.push([]);
+      var rest = pool.filter(function (q) { return !q.hard; });
+      pool.filter(function (q) { return q.hard; }).forEach(function (q, x) { if (sets[x % total].length < c) sets[x % total].push(q); else rest.push(q); });
+      rest.forEach(function (q) { var open = sets.find(function (z) { return z.length < c; }); if (open) open.push(q); });
+      out = out.concat(sets[s - 1]);
+    });
+    return out;
+  }
+  // Turns a question list into a fresh exam: new order, new option order, no answers.
+  function seat(key, exam, qs) {
+    var n = qs.length;
     qs = shuffle(qs);
     if (key === "RF") { // keep scenario questions together, as in the real exam
       var order = shuffle([1, 2, 3, 4, 5, 6]);
@@ -67,5 +89,5 @@
     r.score = scaled(r.right, r.scored); r.pass = r.score >= 720;
     return r;
   }
-  root.Engine = { inDomain: inDomain, domainOf: domainOf, scenarioOf: scenarioOf, shuffle: shuffle, quotas: quotas, pick: pick, layout: layout, buildExam: buildExam, isRight: isRight, scaled: scaled, grade: grade };
+  root.Engine = { inDomain: inDomain, domainOf: domainOf, scenarioOf: scenarioOf, shuffle: shuffle, quotas: quotas, pick: pick, layout: layout, buildExam: buildExam, setCount: setCount, setList: setList, seat: seat, isRight: isRight, scaled: scaled, grade: grade };
 })(typeof window !== "undefined" ? window : globalThis);

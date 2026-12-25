@@ -1,5 +1,5 @@
 # Clauditorium: notes for Claude Code
-- Static PWA, no build step, no external requests, no accounts or tracking. Progress is in localStorage under one key and saves on every change. The web origin is shared with other sites, so never call `localStorage.clear()`.
+- Static PWA, no build step, no external requests, no accounts or tracking. Progress is in localStorage under `clauditorium.v1` and saves on every change (`clauditorium.beat` only holds the exam clock's last time stamp). The web origin is shared with other sites, so never call `localStorage.clear()`.
 - Use classic scripts, not ES modules, so that `index.html` opens by double-click.
 - Questions: `Q(tags, stem, right[], wrong[], why, example)` in `data/q-*.js`. Tag `RF1@2` means exam RF, domain 1, scenario 2.
 - Options are shuffled, so explanations must never mention letters. Single-answer: 4 options. "Which TWO": 5 options.

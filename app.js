@@ -1,9 +1,9 @@
 (function () {
   "use strict";
-  var E = window.Engine, EX = window.EXAMS, QS = window.QUESTIONS, CARDS = window.CARDS, KEY = "clauditorium.v1", DAY = 864e5;
+  var E = window.Engine, EX = window.EXAMS, QS = window.QUESTIONS, CARDS = window.CARDS, KEY = "clauditorium.v1", BEAT = "clauditorium.beat", DAY = 864e5, IDLE = 3e5, GAP = 3e4;
   var byId = {}; QS.forEach(function (q) { byId[q.id] = q; });
   var $ = function (s) { return document.querySelector(s); };
-  var app = $("#app"), tick = null, deck = null, installEvt = null, swReg = null, updateReady = false, memoryOnly = false;
+  var app = $("#app"), tick = null, deck = null, installEvt = null, swReg = null, updateReady = false, memoryOnly = false, lastBeat = 0, lastInput = Date.now();
 
   // ---------- saved data ----------
   function clean(d) { // also used on imported backups, so never trust the shape
@@ -21,8 +21,8 @@
     };
     var item = function (i) { return { id: i.id, o: i.o, a: i.a, f: !!i.f, u: !!i.u }; };
     var fits = function (k, items) { return EX[k] && okItems(items) && items.every(function (i) { return E.domainOf(byId[i.id], k); }); };
-    (Array.isArray(d.hist) ? d.hist : []).forEach(function (h) { if (h && fits(h.k, h.items)) o.hist.push({ k: h.k, at: +h.at || 0, used: +h.used || 0, items: h.items.map(item) }); });
-    if (d.active && fits(d.active.k, d.active.items)) o.active = { k: d.active.k, start: +d.active.start || 0, end: +d.active.end || 0, left: Math.max(0, +d.active.left || 0), i: Math.min(d.active.items.length - 1, Math.max(0, +d.active.i || 0)), items: d.active.items.map(item) };
+    (Array.isArray(d.hist) ? d.hist : []).forEach(function (h) { if (h && fits(h.k, h.items)) o.hist.push({ k: h.k, at: +h.at || 0, used: +h.used || 0, late: !!h.late, set: +h.set || 0, items: h.items.map(item) }); });
+    if (d.active && fits(d.active.k, d.active.items)) o.active = { k: d.active.k, start: +d.active.start || 0, end: +d.active.end || 0, left: Math.max(0, +d.active.left || 0), why: d.active.why === "idle" || d.active.why === "left" ? d.active.why : "", set: +d.active.set || 0, i: Math.min(d.active.items.length - 1, Math.max(0, +d.active.i || 0)), items: d.active.items.map(item) };
     if (d.prac && fits(d.prac.k, d.prac.items)) o.prac = { k: d.prac.k, i: Math.min(d.prac.items.length, Math.max(0, +d.prac.i || 0)), right: +d.prac.right || 0, done: !!d.prac.done, items: d.prac.items.map(item) };
     return o;
   }
@@ -32,6 +32,27 @@
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { if (!memoryOnly) { memoryOnly = true; toast("Progress can't be saved in this browser"); } }
   }
+
+  // ---------- exam clock ----------
+  // A small time stamp, apart from the main data, shows when the exam was last on screen. If the browser was closed or asleep, the clock stops there.
+  function beat() { lastBeat = Date.now(); try { localStorage.setItem(BEAT, lastBeat); } catch (e) { /* storage unavailable */ } }
+  function lastSeen() { var b = 0; try { b = +localStorage.getItem(BEAT) || 0; } catch (e) { /* storage unavailable */ } return Math.max(b, lastBeat); }
+  function running() { return !!S.active && !S.active.left; }
+  function halt(why, at) { // stop the clock and save; false if the time had already run out
+    var A = S.active, l = A.end - (at || Date.now()); if (l <= 0) return false;
+    A.left = l; A.why = why; save(); if ($("#dlg").open) $("#dlg").close(); return true;
+  }
+  function catchUp() { // returns true if the exam was on screen until a while ago, and is now paused from that moment
+    if (!running()) return false;
+    var at = lastSeen(); return at >= S.active.start && Date.now() - at > GAP && halt("left", at);
+  }
+  function minutes(k, n) { return n === EX[k].items ? EX[k].minutes : Math.round(n * EX[k].minutes / EX[k].items); }
+  function begin(k, items, set) {
+    var now = Date.now(); S.active = { k: k, start: now, end: now + minutes(k, items.length) * 6e4, left: 0, why: "", set: set, i: 0, items: items };
+    lastInput = now; beat(); save(); go("#/run");
+  }
+  function again(k, items, set) { begin(k, E.seat(k, EX[k], items.map(function (i) { return byId[i.id]; })), set); }
+  function kind(k, n, set) { return (n === EX[k].items ? "Full mock" : n === EX[k].items / 2 ? "Half mock" : "Quick check") + (set ? ", set " + set : ""); }
 
   // ---------- helpers ----------
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -63,7 +84,7 @@
   }
   function pausedPage() {
     var A = S.active;
-    return '<div class="card center"><h1>Exam paused</h1><p class="big">' + clock(A.left) + "</p><p>" + EX[A.k].code + " · question " + (A.i + 1) + " of " + A.items.length + '</p><p>The clock has stopped and your answers are saved. You can close the page and come back later in this browser.</p><div class="row mid"><button class="btn main" data-act="resume">Resume exam</button><a class="btn" href="#/">Home</a></div></div>';
+    return '<div class="card center"><h1>Exam paused</h1><p class="big">' + clock(A.left) + "</p><p>" + EX[A.k].code + " · " + kind(A.k, A.items.length, A.set) + " · question " + (A.i + 1) + " of " + A.items.length + "</p>" + (A.why ? "<p><b>" + (A.why === "idle" ? "Paused after 5 minutes without activity." : "Paused because you left the exam.") + "</b></p>" : "") + '<p>The clock has stopped and your answers are saved. You can close the page and come back later in this browser.</p><div class="row mid"><button class="btn main" data-act="resume">Resume exam</button><a class="btn" href="#/">Home</a></div><hr><div class="row mid"><button class="btn" data-act="restart">Start over</button><button class="btn danger" data-act="discard">Discard exam</button></div></div>';
   }
   function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
   function unsaved() { return S.hist.filter(function (h) { return h.at > S.backup; }); }
@@ -156,14 +177,23 @@
   }
   function examPage() {
     var e = EX[S.exam], half = e.items / 2;
-    return "<h1>Mock exam</h1>" + picker("exam") + resumeCard() + (S.active ? '<p class="sub">Finish this exam before you start another.</p>' : "") +
+    return "<h1>Mock exam</h1>" + picker("exam") + resumeCard() + (S.active ? '<p class="sub">To start another exam, open this one and submit, or pause and discard it.</p>' : "") +
       '<div class="card"><h2>How it works</h2><ul><li>Questions follow the official domain weights.</li><li>You can skip, flag, go back and change answers until you submit.</li><li>Questions with more than one answer say how many to select. All must be right to score.</li>' +
       (e.unscored ? "<li>" + e.unscored + " of the " + e.items + " questions in the full mock are unscored and not identified, as in the real exam. Shorter mocks score every question.</li>" : "<li>Every question is scored.</li>") +
       (S.exam === "RF" ? "<li>The real exam uses 4 of 6 published scenarios. This mock covers all six.</li>" : "") +
-      "<li>Tap Pause to stop the clock, then come back when you like. If you leave without pausing, the clock keeps running, and at zero your exam is submitted.</li><li>For the most realistic practice, finish without pausing.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
-      [[e.items, e.minutes, "Full mock"], [half, 60, "Half mock"], [15, Math.round(15 * e.minutes / e.items), "Quick check"]].map(function (m, i) {
-        return '<button class="card line" data-act="start" data-n="' + m[0] + '" data-m="' + m[1] + '"' + (S.active ? " disabled" : "") + "><span><b>" + m[2] + "</b><small>" + m[0] + " questions · " + m[1] + " minutes</small></span></button>";
-      }).join("");
+      "<li>The clock stops when you tap Pause, leave the exam, switch apps or lock your phone, and after 5 minutes without activity. Your answers are kept, and you can resume or start over.</li><li>If the time runs out while you work, your exam is submitted.</li><li>For the most realistic practice, finish without pausing.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
+      [[e.items, "Full mocks"], [half, "Half mocks"], [15, "Quick checks"]].map(function (m) {
+        var n = m[0], off = S.active ? " disabled" : "", rows = "", s, t = sets(n);
+        for (s = 1; s <= t; s++) rows += '<button class="card line" data-act="start" data-n="' + n + '" data-s="' + s + '"' + off + "><span><b>Set " + s + "</b><small>" + setStatus(n, s) + "</small></span></button>";
+        return "<h2>" + m[1] + '</h2><p class="sub">' + n + " questions · " + minutes(S.exam, n) + " minutes" + (t ? " · no question repeats between these " + t + " sets" : "") + "</p>" + rows +
+          '<button class="card line" data-act="start" data-n="' + n + '" data-s="0"' + off + "><span><b>Random mix</b><small>A new selection each time, unseen questions first</small></span></button>";
+      }).join("") + '<p class="fine">Full mocks, half mocks and random mixes draw on the same questions, so a set of one length shares questions with the others.</p>';
+  }
+  function sets(n) { return n === 15 ? 0 : Math.min(3, E.setCount(S.exam, EX[S.exam], QS, n)); }
+  function setStatus(n, s) {
+    var h = S.hist.filter(function (x) { return x.k === S.exam && x.set === s && x.items.length === n; });
+    if (!h.length) return "Not taken yet";
+    return "Taken " + (h.length === 1 ? "once" : h.length + " times") + " · best " + Math.max.apply(null, h.map(function (x) { return E.grade(x.k, EX[x.k], x.items, byId).score; }));
   }
   function runPage() {
     var A = S.active; if (!A) { go("#/exam"); return ""; }
@@ -184,7 +214,7 @@
   function finish(auto) {
     var A = S.active; if (!A) return;
     A.items.forEach(function (i) { mark(byId[i.id], E.isRight(byId[i.id], i.a)); });
-    S.hist.unshift({ k: A.k, at: Date.now(), used: Math.min(Date.now(), A.end) - A.start, items: A.items });
+    S.hist.unshift({ k: A.k, at: Date.now(), used: Math.min(Date.now(), A.end) - A.start, late: !!auto, set: A.set, items: A.items });
     S.hist = S.hist.slice(0, 40); S.active = null; save();
     if (auto) setTimeout(function () { toast("Time is up. Your exam was submitted."); }, 100);
     go("#/result/0/wrong");
@@ -193,7 +223,7 @@
     var h = S.hist[n]; if (!h) { go("#/progress"); return ""; }
     var e = EX[h.k], g = E.grade(h.k, e, h.items, byId);
     var show = h.items.map(function (i, x) { return [i, x]; }).filter(function (p) { return f === "all" || (f === "flagged" ? p[0].f : !E.isRight(byId[p[0].id], p[0].a)); });
-    return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + (g.unscored ? " scored questions right, plus " + g.unscoredRight + " of " + g.unscored + " unscored" : " questions right") + " · " + clock(h.used) + " used</p></section>" +
+    return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + kind(h.k, h.items.length, h.set) + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + (g.unscored ? " scored questions right, plus " + g.unscoredRight + " of " + g.unscored + " unscored" : " questions right") + " · " + clock(h.used) + " used" + (h.late ? " · time ran out" : "") + '</p></section><div class="row"><button class="btn" data-act="retake" data-v="' + n + '"' + (S.active ? " disabled" : "") + ">Retake this mock</button></div>" + (S.active ? '<p class="sub">Finish or discard your current exam before you retake this one.</p>' : "") +
       (h.at > S.backup ? '<div class="card" id="keep"><p><b>Keep this result</b><br>It is saved only on this device. ' + lastBackup() + '.</p><button class="btn main" data-act="export">Save backup</button></div>' : '<p class="sub">✓ Included in your last backup</p>') + '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p>' + (g.unscored ? '<p class="fine">Like the real exam, a full mock has ' + g.unscored + " unscored questions. They don't affect your score or the domain results, and are labeled below.</p>" : "") + '<h2>By domain</h2>' +
       e.d.map(function (d, i) { var p = pct(g.d[i][0], g.d[i][1]); return g.d[i][1] ? '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + g.d[i][0] + "/" + g.d[i][1] + "</b></div>" + bar(p, p + "%") + "</div>" : ""; }).join("") +
       "<h2>Review answers</h2>" + '<div class="tabs" role="group" aria-label="Filter">' + [["wrong", "Missed"], ["flagged", "Flagged"], ["all", "All"]].map(function (x) { return '<a href="#/result/' + n + "/" + x[0] + '"' + (f === x[0] ? ' aria-current="true"' : "") + ">" + x[1] + "</a>"; }).join("") + "</div>" +
@@ -206,7 +236,7 @@
     var e = EX[S.exam], weak = e.d.map(function (d, i) { return [d[0], mastery(S.exam, i + 1), i + 1]; }).filter(function (w) { return w[1].seen; }).sort(function (a, b) { return a[1].ok / a[1].seen - b[1].ok / b[1].seen; })[0];
     return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practice it</button></div>' : "") +
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
-      "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
+      "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + kind(h.k, h.items.length, h.set) + " · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
       '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><p class="sub">' + lastBackup() + '</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
       (installEvt ? '<button class="btn main wide" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
       '<h2>About</h2><p><b>Version ' + window.APP.version + '</b></p><button class="btn" data-act="update">Check for updates</button><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgment or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
@@ -215,6 +245,7 @@
   // ---------- render ----------
   var NAV = [["", "Home"], ["learn", "Learn"], ["practice", "Practice"], ["exam", "Exam"], ["progress", "Progress"]];
   function render(keep) {
+    catchUp();
     var h = location.hash.slice(2).split("/"), r = h[0] || "", paused = !!(S.active && S.active.left), live = (r === "run" || r === "overview") && !paused;
     if (S.active && !S.active.left && Date.now() >= S.active.end) return finish(true);
     var html = paused && (r === "run" || r === "overview") ? pausedPage() : r === "learn" ? learn() : r === "cards" ? cardsPage(h[1] === "q" ? "q" : "c", EX[S.exam].d[+h[2] - 1] ? +h[2] : 0) : r === "practice" ? practicePage() : r === "exam" ? examPage() :
@@ -227,9 +258,13 @@
     var cur = r === "run" || r === "overview" ? "exam" : r === "cards" ? "learn" : r === "result" ? "progress" : r;
     $("#nav").innerHTML = NAV.map(function (n) { return '<a href="#/' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : "") + ">" + n[1] + "</a>"; }).join("");
     clearInterval(tick);
+    if (live) beat();
     if (live) tick = setInterval(function () {
       var A = S.active; if (!A) return clearInterval(tick);
-      var left = A.end - Date.now(), c = $("#clock"); if (left <= 0) return finish(true);
+      if (A.left || catchUp()) return render(); // the device was asleep
+      var now = Date.now(), left = A.end - now, c = $("#clock"); if (left <= 0) return finish(true);
+      if (now - lastInput > IDLE && halt("idle")) return render();
+      if (now - lastBeat > 1e4) beat();
       if (c) { c.textContent = clock(left); c.classList.toggle("low", left < 3e5); }
     }, 500);
     if (!keep) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
@@ -250,10 +285,21 @@
       S.c[c.id] = s; if (!v) deck.list.push(c); deck.i++; deck.flip = false; save(); render();
     },
     "again-deck": function () { var p = location.hash.split("/"); deck.list = E.shuffle((p[2] === "q" ? QS : CARDS).filter(function (c) { return E.inDomain(c, S.exam, +p[3] || 0); })); deck.i = 0; deck.flip = false; render(); },
-    start: function (b) { if (S.active) return; var n = +b.dataset.n, now = Date.now(); S.active = { k: S.exam, start: now, end: now + b.dataset.m * 6e4, i: 0, items: E.buildExam(S.exam, EX[S.exam], QS, n, S.q) }; save(); go("#/run"); },
-    pause: function () { var A = S.active, l = A.end - Date.now(); if (l <= 0) return finish(true); A.left = l; save(); go("#/run"); render(); },
+    start: function (b) {
+      if (S.active) return;
+      var k = S.exam, e = EX[k], n = +b.dataset.n, s = +b.dataset.s;
+      begin(k, s ? E.seat(k, e, E.setList(k, e, QS, n, s, sets(n))) : E.buildExam(k, e, QS, n, S.q), s);
+    },
+    restart: function () {
+      ask("Start this exam over?", "Your answers so far are removed, and the clock goes back to the full time. You get the same questions in a new order. Nothing is added to your results.", "Start over", "Cancel", function () { var A = S.active; if (A) { again(A.k, A.items, A.set); render(); } }, true);
+    },
+    discard: function () {
+      ask("Discard this exam?", "Your answers in this exam are removed, and nothing is added to your results.", "Discard", "Cancel", function () { S.active = null; save(); go("#/exam"); }, true);
+    },
+    retake: function (b) { var h = S.hist[+b.dataset.v]; if (h && !S.active) again(h.k, h.items, h.set); },
+    pause: function () { if (!halt("")) return finish(true); go("#/run"); render(); },
     resume: function () { // moving start as well keeps "time used" free of the break
-      var A = S.active; if (A && A.left) { var end = Date.now() + A.left; A.start += end - A.end; A.end = end; A.left = 0; save(); }
+      var A = S.active; if (A && A.left) { var end = Date.now() + A.left; A.start += end - A.end; A.end = end; A.left = 0; A.why = ""; lastInput = Date.now(); beat(); save(); }
       go("#/run");
     },
     flag: function () { var it = S.active.items[S.active.i]; it.f = !it.f; save(); render(true); },
@@ -276,7 +322,7 @@
     snooze: function () { S.snooze = Date.now() + 3 * DAY; save(); render(true); },
     reset: function () {
       ask("Clear all progress?", "This permanently removes your answers, flashcards, exam dates, past results, settings, and any exam or practice set in progress. The site will look as if you had never visited. It can't be undone. To keep a copy, cancel and use Save backup on the Progress page.", "Clear everything", "Cancel", function () {
-        try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
+        try { localStorage.removeItem(KEY); localStorage.removeItem(BEAT); } catch (e) { /* storage unavailable */ }
         S = clean({}); deck = null; theme(); go("#/"); setTimeout(function () { toast("All progress cleared"); }, 100);
       }, true);
     },
@@ -307,7 +353,12 @@
       ask("Restore this backup?", "It replaces the progress on this device.", "Restore", "Cancel", function () { S = clean(d); deck = null; save(); theme(); render(); toast("Backup restored"); });
     }).catch(function () { toast("That file is not a Clauditorium backup"); });
   });
-  window.addEventListener("hashchange", function () { render(); });
+  // Leaving the exam in any way pauses it. "live" is set only on the page that shows the running exam.
+  function leave() { if (running() && document.body.classList.contains("live") && halt("left")) { clearInterval(tick); return true; } return false; }
+  window.addEventListener("hashchange", function () { if (["#/run", "#/overview"].indexOf(location.hash) < 0) leave(); render(); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden" && leave()) render(); });
+  window.addEventListener("pagehide", function () { if (leave()) render(); });
+  ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastInput = Date.now(); }, { passive: true, capture: true }); });
   window.addEventListener("storage", function (e) { // another tab saved or cleared progress
     if (e.key !== KEY && e.key !== null) return;
     try { S = clean(JSON.parse(e.newValue || "{}")); } catch (x) { S = clean({}); }
