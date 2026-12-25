@@ -25,4 +25,7 @@ assert(E.scaled(41, 60) < 720 && E.scaled(42, 60) >= 720);
 assert(!global.NOTE_ERRORS, "notes match one question each: " + global.NOTE_ERRORS);
 assert.equal(new Set(QUESTIONS.map(q => q.q)).size, QUESTIONS.length, "no repeated questions");
 QUESTIONS.forEach(q => assert.equal(new Set(q.r.concat(q.w)).size, q.r.length + q.w.length, "no repeated options: " + q.q));
+const british = /\b(practis|organis|summaris|recognis|randomis|standardis|normalis|synthesis(e|ing)|analys(e|ed|ing)\b|behaviour|favour|colour|judgement|labell|cancell(ed|ing)|catalogue|licence|defence|towards|afterwards)/i;
+["README.md", "app.js", "index.html", "manifest.webmanifest"].concat(require("fs").readdirSync(path.join(__dirname, "../data")).map(f => "data/" + f))
+  .forEach(f => { const m = require("fs").readFileSync(path.join(__dirname, "..", f), "utf8").match(british); assert(!m, "US spelling in " + f + ": " + (m && m[0])); });
 console.log("All checks passed:", QUESTIONS.length, "questions,", CARDS.length, "cards");

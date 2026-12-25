@@ -5,6 +5,7 @@
 - Options are shuffled, so explanations must never mention letters. Single-answer: 4 options. "Which TWO": 5 options.
 - Keep the right answer from being the longest option. Every question needs a reason and an example.
 - Original questions only. Never add dumps or real exam items. Check facts against official docs.
-- Question ids are hashes of the stem. Editing a stem resets saved progress for that question.
+- Question ids are hashes of the stem. If you edit a stem, add `new id: old id` to `SAME_AS` in `data/blueprint.js`, or saved progress for that question is lost.
+- Use US spelling everywhere (practice, organization, judgment, behavior).
 - After any change: run `node tests/engine.test.js` and change `VERSION` in `sw.js`.
 - Keep the "unofficial" and "estimated score" wording. Ask the owner before publishing.

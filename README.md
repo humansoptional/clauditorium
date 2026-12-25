@@ -18,7 +18,7 @@ Question counts, 120 minutes, domain weights, "Select TWO" items, unscored items
 ## Questions
 All questions are original. Exam dumps are not used. Full mocks prefer questions you have not seen, but a second one still repeats many.
 `data/q-hard.js` holds harder questions for the two Professional exams. Practice has a "Hard set" button for them.
-A "!" marks an answer that depends on judgement or on features that may change. The reasons are at the end of `data/q-extra.js`.
+A "!" marks an answer that depends on judgment or on features that may change. The reasons are at the end of `data/q-extra.js`.
 
 ## Files
 - `data/` holds the exam blueprints, questions and concept cards

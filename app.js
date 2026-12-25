@@ -91,7 +91,7 @@
       "<p>" + esc(e.who) + "</p>" + e.d.map(function (d, i) {
         var m = mastery(S.exam, i + 1);
         return '<details class="card"' + (i ? "" : " open") + "><summary><span><b>" + esc(d[0]) + "</b><small>" + d[1] + "% of the exam · " + m.pct + "% mastered</small></span></summary><ul>" +
-          d[3].map(function (n) { return "<li>" + md(n) + "</li>"; }).join("") + '</ul><div class="row"><a class="btn" href="#/cards/c/' + (i + 1) + '">Cards</a><button class="btn" data-act="practice" data-d="' + (i + 1) + '">Practise</button></div><p class="sub">Official reading: ' +
+          d[3].map(function (n) { return "<li>" + md(n) + "</li>"; }).join("") + '</ul><div class="row"><a class="btn" href="#/cards/c/' + (i + 1) + '">Cards</a><button class="btn" data-act="practice" data-d="' + (i + 1) + '">Practice</button></div><p class="sub">Official reading: ' +
           d[4].map(function (l) { var x = window.LINKS[l]; return '<a target="_blank" rel="noopener noreferrer" href="' + x[1] + '">' + esc(x[0]) + "</a>"; }).join(" · ") + "</p></details>";
       }).join("");
   }
@@ -197,12 +197,12 @@
   }
   function progress() {
     var e = EX[S.exam], weak = e.d.map(function (d, i) { return [d[0], mastery(S.exam, i + 1), i + 1]; }).filter(function (w) { return w[1].seen; }).sort(function (a, b) { return a[1].ok / a[1].seen - b[1].ok / b[1].seen; })[0];
-    return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practise it</button></div>' : "") +
+    return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practice it</button></div>' : "") +
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
       "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
       '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
       (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
-      '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgement or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
+      '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgment or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
   }
 
   // ---------- render ----------

@@ -1,6 +1,6 @@
 // Exam blueprints. Weights and item counts follow the exam guides in force after 7 December 2026.
 // d: [domain name, weight %, full-mock question count, [study notes], [doc link keys]]
-window.APP = { name: "Clauditorium", version: "1.3.0", checked: "24 December 2026" };
+window.APP = { name: "Clauditorium", version: "1.3.1", checked: "24 December 2026" };
 
 window.LINKS = {
   prompt: ["Prompt engineering overview", "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"],
@@ -34,7 +34,7 @@ window.LINKS = {
 window.SCENARIOS = {
   1: ["Customer support agent", "A support agent built with the Claude Agent SDK handles returns, billing disputes and account issues. It uses MCP tools for customer lookup, order lookup, refunds and human escalation."],
   2: ["Code generation with Claude Code", "A development team uses Claude Code for feature work, refactoring and debugging, with shared project configuration, custom commands and plan mode."],
-  3: ["Multi-agent research system", "A coordinator agent delegates to subagents that search the web, analyse documents, synthesise findings and write cited reports."],
+  3: ["Multi-agent research system", "A coordinator agent delegates to subagents that search the web, analyze documents, synthesize findings and write cited reports."],
   4: ["Developer productivity tools", "An agent helps engineers explore unfamiliar codebases, understand legacy systems and automate repetitive work with built-in tools and MCP servers."],
   5: ["Claude Code in CI", "Claude Code runs inside a CI/CD pipeline to review pull requests, generate tests and post feedback that developers act on."],
   6: ["Structured data extraction", "A pipeline extracts information from unstructured documents, validates it against JSON schemas and feeds downstream systems."]
@@ -63,22 +63,22 @@ window.EXAMS = {
     ] },
   DP: { code: "CCDV-P", name: "Developer", level: "Professional", items: 70, unscored: 10, minutes: 120, fee: 175, guide: "v1.0, effective Nov 2026", who: "Engineers who run Claude systems in production, including reliability, monitoring and agent fleets.",
     d: [
-      ["Advanced Agent Architecture and Orchestration", 17, 12, ["Give subagents isolated context and return condensed results.", "Checkpoint state outside the context window so work survives restarts.", "Choose workflow or agent from cost, reliability and quality data.", "Load large tool catalogues on demand with tool search."], ["agents", "subagents", "cache"]],
+      ["Advanced Agent Architecture and Orchestration", 17, 12, ["Give subagents isolated context and return condensed results.", "Checkpoint state outside the context window so work survives restarts.", "Choose workflow or agent from cost, reliability and quality data.", "Load large tool catalogs on demand with tool search."], ["agents", "subagents", "cache"]],
       ["Production Integration, Reliability, and Knowledge Grounding", 20, 14, ["Retry 429, 5xx and 529 with backoff and jitter. Do not retry 400s.", "A refusal is an HTTP 200 with `stop_reason: refusal`, not an error.", "Find the binding constraint before scaling.", "Debug RAG by stage: retrieve, rerank, generate."], ["errors", "stop", "batch", "mcp"]],
       ["Observability and Production Monitoring", 12, 8, ["Trace each model call, tool call and handoff under one trace ID.", "Set objectives for quality as well as uptime.", "Watch quality drift after every model or prompt change.", "Redact sensitive data before it reaches logs."], ["cache", "errors"]],
       ["Advanced Debugging and Incident Response", 10, 7, ["Find the first bad step, not the last visible symptom.", "Mitigate first, then find the root cause.", "Treat refusals as their own failure class.", "Close incidents with a regression eval and an alert."], ["stop", "errors"]],
       ["Evaluation Engineering and Quality Assurance", 12, 8, ["Keep a held-out set that nobody tunes against.", "Calibrate judges against human labels and check for position and length bias.", "Measure retrieval and generation separately.", "Gate releases in CI with agreed thresholds."], ["evals"]],
       ["Cost and Latency Optimization at Scale", 8, 6, ["Measure cost per completed task, not per request.", "Cache stable prefixes and watch `cache_read_input_tokens`.", "Streaming improves time to first token, not total time.", "Send work that can wait to batch."], ["cache", "batch", "effort"]],
       ["Runtime Guardrails and Production Security", 11, 8, ["Avoid combining private data, untrusted input and an outbound channel.", "Enforce irreversible-action limits in code.", "Prefer workload identity to static keys.", "Tune guardrails on both false positives and false negatives."], ["hooks", "owasp"]],
-      ["Agent Fleet Operations for Software Delivery", 10, 7, ["One worktree per parallel agent.", "Split work along file boundaries to avoid conflicts.", "Run AI review in shadow mode before it gates merges.", "Use managed settings for organisation-wide policy."], ["settings", "perms", "headless", "mcp"]]
+      ["Agent Fleet Operations for Software Delivery", 10, 7, ["One worktree per parallel agent.", "Split work along file boundaries to avoid conflicts.", "Run AI review in shadow mode before it gates merges.", "Use managed settings for organization-wide policy."], ["settings", "perms", "headless", "mcp"]]
     ] },
   RF: { code: "CCAR-F", name: "Architect", level: "Foundations", items: 60, unscored: 0, minutes: 120, fee: 125, guide: "v1.1, effective Nov 2026", who: "Solution architects who design and implement Claude applications.",
     d: [
       ["Agentic Architecture & Orchestration", 27, 16, ["Drive the loop from `stop_reason`, never from the wording of the reply.", "Subagents do not see the parent conversation. Pass what they need.", "Use hooks or gates when a rule must always hold.", "Fork a session to compare approaches from the same starting point."], ["subagents", "sessions", "hooks", "stop"]],
       ["Tool Design & MCP Integration", 18, 11, ["Descriptions should cover purpose, inputs, examples and limits.", "Structured errors say what failed and whether to retry.", "An empty result is not an error.", "Use Grep for content, Glob for file names, Edit for targeted changes."], ["tools", "mcp"]],
       ["Claude Code Configuration & Workflows", 20, 12, ["Commit shared rules to the project. Personal rules in `~/.claude` do not reach teammates.", "Use `.claude/rules/` with `paths` for conventions tied to file types.", "Plan mode suits large or ambiguous changes.", "In CI use `-p` with `--output-format json` and `--json-schema`."], ["memory", "skills", "perms", "headless"]],
-      ["Prompt Engineering & Structured Output", 20, 12, ["Replace vague advice with explicit criteria.", "Few-shot examples fix inconsistent format and judgement.", "Schemas remove syntax errors, not wrong values.", "Make fields nullable when the source may not contain them."], ["prompt", "struct", "batch"]],
-      ["Context Management & Reliability", 15, 9, ["Keep exact facts in a structured block outside summarised history.", "Escalate on explicit request, policy gaps or no progress.", "Report partial results and what failed.", "Keep claim-to-source links through synthesis."], ["memory", "subagents"]]
+      ["Prompt Engineering & Structured Output", 20, 12, ["Replace vague advice with explicit criteria.", "Few-shot examples fix inconsistent format and judgment.", "Schemas remove syntax errors, not wrong values.", "Make fields nullable when the source may not contain them."], ["prompt", "struct", "batch"]],
+      ["Context Management & Reliability", 15, 9, ["Keep exact facts in a structured block outside summarized history.", "Escalate on explicit request, policy gaps or no progress.", "Report partial results and what failed.", "Keep claim-to-source links through synthesis."], ["memory", "subagents"]]
     ] },
   RP: { code: "CCAR-P", name: "Architect", level: "Professional", items: 70, unscored: 10, minutes: 120, fee: 175, guide: "v1.1, effective 7 Dec 2026", who: "Senior architects responsible for end-to-end Claude solutions, governance and stakeholders.",
     d: [
@@ -87,15 +87,18 @@ window.EXAMS = {
       ["Integration", 21, 14, ["Match retrieval to the data: SQL for structured, search for text, API for live state.", "MCP suits reusable integrations. A direct API call suits one fixed step.", "Carry the end user's identity through to the data source.", "Load tools and context progressively."], ["mcp", "tools"]],
       ["Evaluation, Testing, and Optimization", 17, 12, ["Agree metrics for accuracy, latency, cost and safety first.", "Mix code checks, LLM judges and human review.", "Change one variable at a time in A/B tests.", "Diagnose before you tune."], ["evals"]],
       ["Governance, Safety, and Risk Management", 16, 11, ["Layer controls according to risk.", "Put human review where errors are costly.", "Map data flows before choosing a deployment.", "Test outcomes across user groups."], ["owasp"]],
-      ["Stakeholder Communication and Lifecycle Management", 7, 5, ["Discovery comes before design.", "Explain trade-offs in business terms.", "Set expectations about non-deterministic behaviour.", "Record decisions and the reasons for them."], ["evals"]],
-      ["Developer Productivity and Operational Enablement", 8, 6, ["Standardise shared configuration in version control.", "Enforce policy with managed settings.", "Measure outcomes such as cycle time and defects, not lines generated.", "Build runbooks for operating AI features."], ["settings", "skills", "hooks"]]
+      ["Stakeholder Communication and Lifecycle Management", 7, 5, ["Discovery comes before design.", "Explain trade-offs in business terms.", "Set expectations about non-deterministic behavior.", "Record decisions and the reasons for them."], ["evals"]],
+      ["Developer Productivity and Operational Enablement", 8, 6, ["Standardize shared configuration in version control.", "Enforce policy with managed settings.", "Measure outcomes such as cycle time and defects, not lines generated.", "Build runbooks for operating AI features."], ["settings", "skills", "hooks"]]
     ] }
 };
+// Questions reworded after release keep their old id, so saved progress still matches: { new id: old id }.
+window.SAME_AS = {"qa4ex05": "qij1zks", "q1mrssmq": "q11yih17", "q1oo7sok": "q1k7225p", "q1yrgaea": "q1jcct0r", "q6y1fob": "q1irlwb6", "q8yl4i3": "q15q7i0y", "q4cdo3y": "q7895vr", "qz5iyes": "q12dy671", "q9oobx4": "q1aqtkc1", "qe0u8va": "q1ojzde7", "qk1sf8w": "q1tr5ord", "q109a7ke": "qfhihdz", "q1ox1fwo": "qyfl5z5", "qsmkv86": "qghzs3n", "q1wz5lu6": "q1ox0cuf", "qup81jk": "q1vsnm2k", "q1dngrrl": "q1dnh56p", "qxwlw23": "q6w3iuw", "qzn24zi": "q1nxc5le"};
 window.QUESTIONS = [];
 // Q(tags, stem, [correct...], [wrong...], explanation, example)
 // tags: "AF1" = exam AF, domain 1. "RF1@3" = also uses scenario 3. Options are shuffled at display time.
 window.Q = function (tags, stem, right, wrong, why, ex) {
   // The id comes from the question text, so saved progress survives reordering.
   var h = 5381; for (var i = 0; i < stem.length; i++) h = ((h * 33) ^ stem.charCodeAt(i)) >>> 0;
-  window.QUESTIONS.push({ id: "q" + h.toString(36), tags: tags, q: stem, r: right, w: wrong, why: why, ex: ex });
+  var id = "q" + h.toString(36);
+  window.QUESTIONS.push({ id: window.SAME_AS[id] || id, tags: tags, q: stem, r: right, w: wrong, why: why, ex: ex });
 };
