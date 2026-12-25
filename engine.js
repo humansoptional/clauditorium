@@ -8,8 +8,8 @@
     });
   }
   function domainOf(item, exam) {
-    var t = item.tags.split(" ").find(function (x) { return x.split("@")[0].slice(0, -1) === exam; });
-    return t ? +t.split("@")[0].slice(-1) : 0;
+    var t = item.tags.split(" ").find(function (x) { return x.slice(0, 2) === exam; });
+    return t ? +t[2] : 0;
   }
   function scenarioOf(item, exam) {
     var t = item.tags.split(" ").find(function (x) { return x.indexOf("@") > 0 && x.slice(0, 2) === exam; });
