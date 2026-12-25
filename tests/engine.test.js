@@ -13,11 +13,17 @@ for (const [k, e] of Object.entries(EXAMS)) {
     const x = E.buildExam(k, e, QUESTIONS, n, {});
     assert.equal(x.length, n); assert.equal(new Set(x.map(i => i.id)).size, n, "no repeats");
     const got = e.d.map((_, i) => x.filter(it => E.domainOf(byId[it.id], k) === i + 1).length);
-    assert.deepEqual(got, E.quotas(e, n)); assert.equal(x.filter(i => i.u).length, Math.round(e.unscored * n / e.items));
+    assert.deepEqual(got, E.quotas(e, n)); assert.equal(x.filter(i => i.u).length, n === e.items ? e.unscored : 0);
     x.forEach(i => { i.a = byId[i.id].r.map((_, j) => j); });
     assert.equal(E.grade(k, e, x, byId).score, 1000);
     x.forEach(i => { i.a = []; }); assert.equal(E.grade(k, e, x, byId).score, 100);
   }
+}
+{ // a 15-question mock saved by an old version, with 2 unscored marks and 1 miss, now counts all 15
+  const e = EXAMS.RP, x = E.buildExam("RP", e, QUESTIONS, 15, {}); x.forEach((i, n) => { i.u = n < 2; i.a = n ? byId[i.id].r.map((_, j) => j) : []; });
+  const g = E.grade("RP", e, x, byId); assert.deepEqual([g.right, g.scored, g.unscored, g.score], [14, 15, 0, 940]);
+  const f = E.buildExam("RP", e, QUESTIONS, 70, {}); f.forEach(i => { i.a = i.u ? [] : byId[i.id].r.map((_, j) => j); });
+  const h = E.grade("RP", e, f, byId); assert.deepEqual([h.right, h.scored, h.unscoredRight, h.unscored, h.score], [60, 60, 0, 10, 1000]);
 }
 const two = QUESTIONS.find(q => q.r.length === 2);
 assert(E.isRight(two, [1, 0])); assert(!E.isRight(two, [0])); assert(!E.isRight(two, [0, 2]));

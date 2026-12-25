@@ -1,5 +1,5 @@
 // Offline support. Change VERSION whenever any app file changes.
-const VERSION = "clauditorium-1.3.1";
+const VERSION = "clauditorium-1.4.0";
 const FILES = ["./", "index.html", "styles.css", "engine.js", "app.js", "manifest.webmanifest",
   "data/blueprint.js", "data/q-associate.js", "data/q-agents.js", "data/q-build.js", "data/q-operate.js", "data/q-extra.js", "data/q-hard.js", "data/cards.js",
   "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];

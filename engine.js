@@ -46,7 +46,7 @@
       var order = shuffle([1, 2, 3, 4, 5, 6]);
       qs.sort(function (a, b) { return order.indexOf(scenarioOf(a, key)) - order.indexOf(scenarioOf(b, key)); });
     }
-    var un = Math.round(exam.unscored * n / exam.items);
+    var un = n === exam.items ? exam.unscored : 0; // only full mocks have unscored questions
     var unscored = shuffle(qs.map(function (q) { return q.id; })).slice(0, un);
     return qs.map(function (q) { return { id: q.id, o: layout(q), a: [], f: false, u: unscored.indexOf(q.id) >= 0 }; });
   }
@@ -56,10 +56,11 @@
   // The real raw-to-scaled conversion is not published. This is a straight line from 100 to 1,000.
   function scaled(right, total) { return total ? Math.round(100 + 900 * right / total) : 100; }
   function grade(key, exam, items, byId) {
-    var r = { right: 0, scored: 0, d: exam.d.map(function () { return [0, 0]; }) };
+    var full = items.length === exam.items; // shorter mocks from before 1.4.0 may carry unscored marks: ignore them
+    var r = { right: 0, scored: 0, unscored: 0, unscoredRight: 0, d: exam.d.map(function () { return [0, 0]; }) };
     items.forEach(function (it) {
-      if (it.u) return;
       var q = byId[it.id], ok = isRight(q, it.a), d = domainOf(q, key) - 1;
+      if (it.u && full) { r.unscored++; if (ok) r.unscoredRight++; return; }
       r.scored++; r.d[d][1]++;
       if (ok) { r.right++; r.d[d][0]++; }
     });

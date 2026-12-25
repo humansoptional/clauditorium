@@ -7,7 +7,7 @@ Unofficial. Not affiliated with or endorsed by Anthropic or Pearson.
 Double-click `index.html`. To install it on a phone or use it offline there, it must be hosted on an `https://` address.
 
 ## What the mocks copy from the real exams
-Question counts, 120 minutes, domain weights, "Select TWO" items, unscored items, and the 720 pass mark on a 100 to 1,000 scale.
+Question counts, 120 minutes, domain weights, "Select TWO" items, unscored items (full mocks only), and the 720 pass mark on a 100 to 1,000 scale.
 
 ## What is estimated
 - The raw-to-scaled conversion is not published. The app uses `100 + 900 x share correct`.

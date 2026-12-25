@@ -151,7 +151,7 @@
     var e = EX[S.exam], half = e.items / 2;
     return "<h1>Mock exam</h1>" + picker("exam") + resumeCard() + (S.active ? '<p class="sub">Finish this exam before you start another.</p>' : "") +
       '<div class="card"><h2>How it works</h2><ul><li>Questions follow the official domain weights.</li><li>You can skip, flag, go back and change answers until you submit.</li><li>Questions with more than one answer say how many to select. All must be right to score.</li>' +
-      (e.unscored ? "<li>" + e.unscored + " of the " + e.items + " questions in the full mock are unscored and not identified, as in the real exam.</li>" : "<li>Every question is scored.</li>") +
+      (e.unscored ? "<li>" + e.unscored + " of the " + e.items + " questions in the full mock are unscored and not identified, as in the real exam. Shorter mocks score every question.</li>" : "<li>Every question is scored.</li>") +
       (S.exam === "RF" ? "<li>The real exam uses 4 of 6 published scenarios. This mock covers all six.</li>" : "") +
       "<li>Tap Pause to stop the clock, then come back when you like. If you leave without pausing, the clock keeps running, and at zero your exam is submitted.</li><li>For the most realistic practice, finish without pausing.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
       [[e.items, e.minutes, "Full mock"], [half, 60, "Half mock"], [15, Math.round(15 * e.minutes / e.items), "Quick check"]].map(function (m, i) {
@@ -186,13 +186,13 @@
     var h = S.hist[n]; if (!h) { go("#/progress"); return ""; }
     var e = EX[h.k], g = E.grade(h.k, e, h.items, byId);
     var show = h.items.map(function (i, x) { return [i, x]; }).filter(function (p) { return f === "all" || (f === "flagged" ? p[0].f : !E.isRight(byId[p[0].id], p[0].a)); });
-    return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + " scored questions right · " + clock(h.used) + " used</p></section>" +
-      '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p><h2>By domain</h2>' +
+    return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + (g.unscored ? " scored questions right, plus " + g.unscoredRight + " of " + g.unscored + " unscored" : " questions right") + " · " + clock(h.used) + " used</p></section>" +
+      '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p>' + (g.unscored ? '<p class="fine">Like the real exam, a full mock has ' + g.unscored + " unscored questions. They don't affect your score or the domain results, and are labeled below.</p>" : "") + '<h2>By domain</h2>' +
       e.d.map(function (d, i) { var p = pct(g.d[i][0], g.d[i][1]); return g.d[i][1] ? '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + g.d[i][0] + "/" + g.d[i][1] + "</b></div>" + bar(p, p + "%") + "</div>" : ""; }).join("") +
       "<h2>Review answers</h2>" + '<div class="tabs" role="group" aria-label="Filter">' + [["wrong", "Missed"], ["flagged", "Flagged"], ["all", "All"]].map(function (x) { return '<a href="#/result/' + n + "/" + x[0] + '"' + (f === x[0] ? ' aria-current="true"' : "") + ">" + x[1] + "</a>"; }).join("") + "</div>" +
       (show.map(function (p) {
         var q = byId[p[0].id], ok = E.isRight(q, p[0].a);
-        return '<details class="card"><summary><span><b class="' + (ok ? "ok" : "no") + '">' + (ok ? "✓" : p[0].a.length ? "✗" : "–") + " Question " + (p[1] + 1) + " " + unsure(q) + "</b>" + (p[0].u ? "<small>Unscored</small>" : "") + "<br>" + md(q.q) + "</span></summary>" + options(q, p[0], "checked").replace(/name="opt"/g, 'name="r' + p[1] + '"') + explain(q) + "</details>";
+        return '<details class="card"><summary><span><b class="' + (ok ? "ok" : "no") + '">' + (ok ? "✓" : p[0].a.length ? "✗" : "–") + " Question " + (p[1] + 1) + " " + unsure(q) + "</b>" + (p[0].u && g.unscored ? "<small>Unscored</small>" : "") + "<br>" + md(q.q) + "</span></summary>" + options(q, p[0], "checked").replace(/name="opt"/g, 'name="r' + p[1] + '"') + explain(q) + "</details>";
       }).join("") || '<p class="card center">Nothing here.</p>');
   }
   function progress() {
