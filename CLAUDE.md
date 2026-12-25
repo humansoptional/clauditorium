@@ -9,3 +9,4 @@
 - Use US spelling everywhere (practice, organization, judgment, behavior).
 - After any change: run `node tests/engine.test.js` and change `VERSION` in `sw.js`.
 - Keep the "unofficial" and "estimated score" wording. Ask the owner before publishing.
+- `main` is protected: work on a branch and open a pull request. The `tests` check must pass, then merge with squash or rebase.
