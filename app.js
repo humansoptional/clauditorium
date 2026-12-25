@@ -3,12 +3,12 @@
   var E = window.Engine, EX = window.EXAMS, QS = window.QUESTIONS, CARDS = window.CARDS, KEY = "clauditorium.v1", DAY = 864e5;
   var byId = {}; QS.forEach(function (q) { byId[q.id] = q; });
   var $ = function (s) { return document.querySelector(s); };
-  var app = $("#app"), tick = null, practice = null, deck = null, installEvt = null, memoryOnly = false;
+  var app = $("#app"), tick = null, deck = null, installEvt = null, memoryOnly = false;
 
   // ---------- saved data ----------
   function clean(d) { // also used on imported backups, so never trust the shape
     d = d && typeof d === "object" ? d : {};
-    var o = { exam: EX[d.exam] ? d.exam : "AF", theme: ["light", "dark"].indexOf(d.theme) >= 0 ? d.theme : "auto", q: {}, c: {}, dates: {}, hist: [], active: null };
+    var o = { exam: EX[d.exam] ? d.exam : "AF", theme: ["light", "dark"].indexOf(d.theme) >= 0 ? d.theme : "auto", q: {}, c: {}, dates: {}, hist: [], active: null, prac: null };
     Object.keys(d.q || {}).forEach(function (k) { if (byId[k]) o.q[k] = { n: +d.q[k].n || 0, ok: d.q[k].ok ? 1 : 0 }; });
     CARDS.concat(QS).forEach(function (c) { var x = (d.c || {})[c.id]; if (x) o.c[c.id] = { b: Math.min(5, Math.max(0, +x.b || 0)), due: +x.due || 0 }; });
     Object.keys(EX).forEach(function (k) { var v = (d.dates || {})[k]; if (/^\d{4}-\d\d-\d\d$/.test(v)) o.dates[k] = v; });
@@ -22,7 +22,8 @@
     var item = function (i) { return { id: i.id, o: i.o, a: i.a, f: !!i.f, u: !!i.u }; };
     var fits = function (k, items) { return EX[k] && okItems(items) && items.every(function (i) { return E.domainOf(byId[i.id], k); }); };
     (Array.isArray(d.hist) ? d.hist : []).forEach(function (h) { if (h && fits(h.k, h.items)) o.hist.push({ k: h.k, at: +h.at || 0, used: +h.used || 0, items: h.items.map(item) }); });
-    if (d.active && fits(d.active.k, d.active.items)) o.active = { k: d.active.k, start: +d.active.start || 0, end: +d.active.end || 0, i: Math.min(d.active.items.length - 1, Math.max(0, +d.active.i || 0)), items: d.active.items.map(item) };
+    if (d.active && fits(d.active.k, d.active.items)) o.active = { k: d.active.k, start: +d.active.start || 0, end: +d.active.end || 0, left: Math.max(0, +d.active.left || 0), i: Math.min(d.active.items.length - 1, Math.max(0, +d.active.i || 0)), items: d.active.items.map(item) };
+    if (d.prac && fits(d.prac.k, d.prac.items)) o.prac = { k: d.prac.k, i: Math.min(d.prac.items.length, Math.max(0, +d.prac.i || 0)), right: +d.prac.right || 0, done: !!d.prac.done, items: d.prac.items.map(item) };
     return o;
   }
   var S;
@@ -43,9 +44,9 @@
   function mark(q, ok) { var s = S.q[q.id] || (S.q[q.id] = { n: 0, ok: 0 }); s.n++; s.ok = ok ? 1 : 0; }
   function bar(p, label) { return '<div class="bar" role="img" aria-label="' + esc(label) + '"><i style="width:' + p + '%"></i></div>'; }
   function go(h) { if (location.hash === h) render(); else location.hash = h; }
-  function ask(title, body, yes, no, fn) {
+  function ask(title, body, yes, no, fn, danger) {
     var d = $("#dlg");
-    d.innerHTML = "<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="row end"><button class="btn" value="n">' + esc(no) + '</button><button class="btn main" value="y">' + esc(yes) + "</button></div>";
+    d.innerHTML = "<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="row end"><button class="btn" value="n">' + esc(no) + '</button><button class="btn ' + (danger ? "danger" : "main") + '" value="y">' + esc(yes) + "</button></div>";
     d.querySelectorAll("button").forEach(function (b) { b.onclick = function () { d.close(); if (b.value === "y") fn(); }; });
     d.showModal();
   }
@@ -56,10 +57,19 @@
   }
 
   // ---------- pages ----------
+  function resumeCard() {
+    var A = S.active; if (!A) return "";
+    return '<a class="card resume" href="#/run" data-act="resume"><b>' + (A.left ? "Exam paused" : "Exam in progress") + "</b><span>" + EX[A.k].code + " · " + A.items.filter(function (i) { return i.a.length; }).length + " of " + A.items.length + " answered · " + (A.left ? clock(A.left) + " left" : "the clock is still running") + "</span><span class=go>Resume</span></a>";
+  }
+  function pausedPage() {
+    var A = S.active;
+    return '<div class="card center"><h1>Exam paused</h1><p class="big">' + clock(A.left) + "</p><p>" + EX[A.k].code + " · question " + (A.i + 1) + " of " + A.items.length + '</p><p>The clock has stopped and your answers are saved. You can close the page and come back later in this browser.</p><div class="row mid"><button class="btn main" data-act="resume">Resume exam</button><a class="btn" href="#/">Home</a></div></div>';
+  }
   function home() {
     var today = new Date(); today.setHours(0, 0, 0, 0);
     return '<section class="hero"><h1>Take your seat.</h1><p>Practice exams, flashcards and study notes for all five Claude certifications.</p></section>' +
-      (S.active ? '<a class="card resume" href="#/run"><b>Exam in progress</b><span>' + EX[S.active.k].code + " · the clock is still running</span><span class=go>Resume</span></a>" : "") +
+      resumeCard() +
+      (S.prac && S.prac.i < S.prac.items.length ? '<a class="card resume" href="#/practice"><b>Practice set in progress</b><span>' + EX[S.prac.k].code + " · question " + (S.prac.i + 1) + " of " + S.prac.items.length + "</span><span class=go>Continue</span></a>" : "") +
       Object.keys(EX).map(function (k) {
         var e = EX[k], m = mastery(k, 0), dt = S.dates[k], days = dt ? Math.round((new Date(dt + "T00:00:00") - today) / DAY) : null;
         var best = S.hist.filter(function (h) { return h.k === k; }).reduce(function (a, h) { return Math.max(a, E.grade(k, EX[k], h.items, byId).score); }, 0);
@@ -68,7 +78,7 @@
           bar(m.pct, m.pct + "% mastered") + '<p class="sub">' + m.ok + " of " + m.n + " questions mastered" + (best ? " · best mock " + best : "") + "</p>" +
           '<div class="row"><button class="btn main" data-act="exam" data-k="' + k + '" data-r="learn">Study</button><button class="btn" data-act="exam" data-k="' + k + '" data-r="exam">Mock exam</button>' +
           '<label class="date">Exam date <input type="date" data-date="' + k + '" value="' + (dt || "") + '"></label></div></article>';
-      }).join("") + '<p class="fine">Independent study aid. Not affiliated with or endorsed by Anthropic or Pearson. Questions are original and are not real exam items.</p>';
+      }).join("") + '<p class="fine">Your progress saves automatically in this browser, so you can close the page and come back. <button class="link" data-act="reset">Clear all progress</button></p><p class="fine">Independent study aid. Not affiliated with or endorsed by Anthropic or Pearson. Questions are original and are not real exam items.</p>';
   }
   function learn() {
     var e = EX[S.exam];
@@ -97,7 +107,7 @@
         : '<button class="btn main wide" data-act="flip">Show answer</button>');
   }
   function practicePage() {
-    if (practice) return practiceRun();
+    if (S.prac) return practiceRun();
     var missed = pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }).length;
     return "<h1>Practice</h1>" + picker("practice") + "<p>Untimed. You see the answer, the reason and an example after each question.</p>" +
       '<div class="row"><button class="btn main" data-act="practice" data-d="0">Mixed set of 10</button><button class="btn" data-act="practice" data-d="missed"' + (missed ? "" : " disabled") + ">Missed questions (" + missed + ")</button></div>" +
@@ -119,25 +129,25 @@
   function explain(q) { return (q.note ? '<div class="note">' + unsure(q) + "<b>Less certain answer</b><p>" + md(q.note) + "</p></div>" : "") + '<div class="why"><b>Why</b><p>' + md(q.why) + '</p></div><div class="ex"><b>Example</b><p>' + md(q.ex) + "</p></div>"; }
   function startPractice(d) {
     var p = d === "missed" ? pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }) : pool(S.exam, +d);
-    practice = { k: S.exam, i: 0, right: 0, done: false, items: E.pick(p, d === "0" ? 10 : p.length, S.q).map(function (q) { return { id: q.id, o: E.layout(q), a: [] }; }) };
-    go("#/practice");
+    S.prac = { k: S.exam, i: 0, right: 0, done: false, items: E.pick(p, d === "0" ? 10 : p.length, S.q).map(function (q) { return { id: q.id, o: E.layout(q), a: [] }; }) };
+    save(); go("#/practice");
   }
   function practiceRun() {
-    var P = practice, it = P.items[P.i];
+    var P = S.prac, it = P.items[P.i];
     if (!it) return '<div class="card center"><h1>Set complete</h1><p class="big">' + P.right + " / " + P.items.length + '</p><p>Questions you missed are saved under "Missed questions".</p><button class="btn main" data-act="end-practice">Back to Practice</button></div>';
     var q = byId[it.id];
-    return '<button class="back" data-act="end-practice">End set</button><p class="sub">Question ' + (P.i + 1) + " of " + P.items.length + " · " + esc(EX[P.k].d[E.domainOf(q, P.k) - 1][0]) + "</p>" + bar(pct(P.i, P.items.length), "Set progress") +
+    return '<button class="back" data-act="end-practice">End set</button><p class="sub">Question ' + (P.i + 1) + " of " + P.items.length + " · " + EX[P.k].code + " · " + esc(EX[P.k].d[E.domainOf(q, P.k) - 1][0]) + "</p>" + bar(pct(P.i, P.items.length), "Set progress") +
       scenario(q, P.k) + '<h2 class="stem">' + unsure(q) + md(q.q) + "</h2>" + options(q, it, P.done ? "checked" : "live") +
       (P.done ? '<p class="verdict ' + (E.isRight(q, it.a) ? "ok" : "no") + '">' + (E.isRight(q, it.a) ? "Correct" : "Not quite") + "</p>" + explain(q) + '<button class="btn main wide" data-act="next-practice">Next</button>'
         : '<button class="btn main wide" data-act="check" ' + (it.a.length === q.r.length ? "" : "disabled") + ">Check answer</button>");
   }
   function examPage() {
     var e = EX[S.exam], half = e.items / 2;
-    return "<h1>Mock exam</h1>" + picker("exam") + (S.active ? '<a class="card resume" href="#/run"><b>Exam in progress</b><span>Finish it before you start another.</span><span class=go>Resume</span></a>' : "") +
+    return "<h1>Mock exam</h1>" + picker("exam") + resumeCard() + (S.active ? '<p class="sub">Finish this exam before you start another.</p>' : "") +
       '<div class="card"><h2>How it works</h2><ul><li>Questions follow the official domain weights.</li><li>You can skip, flag, go back and change answers until you submit.</li><li>Questions with more than one answer say how many to select. All must be right to score.</li>' +
       (e.unscored ? "<li>" + e.unscored + " of the " + e.items + " questions in the full mock are unscored and not identified, as in the real exam.</li>" : "<li>Every question is scored.</li>") +
       (S.exam === "RF" ? "<li>The real exam uses 4 of 6 published scenarios. This mock covers all six.</li>" : "") +
-      "<li>The clock keeps running if you leave. At zero, your exam is submitted.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
+      "<li>Tap Pause to stop the clock, then come back when you like. If you leave without pausing, the clock keeps running, and at zero your exam is submitted.</li><li>For the most realistic practice, finish without pausing.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
       [[e.items, e.minutes, "Full mock"], [half, 60, "Half mock"], [15, Math.round(15 * e.minutes / e.items), "Quick check"]].map(function (m, i) {
         return '<button class="card line" data-act="start" data-n="' + m[0] + '" data-m="' + m[1] + '"' + (S.active ? " disabled" : "") + "><span><b>" + m[2] + "</b><small>" + m[0] + " questions · " + m[1] + " minutes</small></span></button>";
       }).join("");
@@ -145,7 +155,7 @@
   function runPage() {
     var A = S.active; if (!A) { go("#/exam"); return ""; }
     var it = A.items[A.i], q = byId[it.id], last = A.i === A.items.length - 1;
-    return '<div class="exbar"><span>' + (A.i + 1) + " / " + A.items.length + '</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + '</b><button class="btn small" data-act="flag" aria-pressed="' + it.f + '">' + (it.f ? "⚑ Flagged" : "⚐ Flag") + "</button></div>" +
+    return '<div class="exbar"><span>' + (A.i + 1) + " / " + A.items.length + '</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + '</b><button class="btn small" data-act="pause">Pause</button><button class="btn small" data-act="flag" aria-pressed="' + it.f + '">' + (it.f ? "⚑ Flagged" : "⚐ Flag") + "</button></div>" +
       scenario(q, A.k) + '<h2 class="stem">' + md(q.q) + "</h2>" + options(q, it, "live") +
       '<div class="row three"><button class="btn" data-act="step" data-v="-1"' + (A.i ? "" : " disabled") + '>Previous</button><a class="btn" href="#/overview">Overview</a><button class="btn main" data-act="step" data-v="1">' + (last ? "Review" : it.a.length ? "Next" : "Skip") + "</button></div>";
   }
@@ -153,7 +163,7 @@
     var A = S.active; if (!A) { go("#/exam"); return ""; }
     var need = function (i) { return byId[i.id].r.length; };
     var open = A.items.filter(function (i) { return i.a.length < need(i); }).length, fl = A.items.filter(function (i) { return i.f; }).length;
-    return '<div class="exbar"><span>Overview</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + "</b></div><p>" + open + " unanswered or incomplete · " + fl + ' flagged</p><div class="grid">' + A.items.map(function (i, n) {
+    return '<div class="exbar"><span>Overview</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + '</b><button class="btn small" data-act="pause">Pause</button></div><p>' + open + " unanswered or incomplete · " + fl + ' flagged</p><div class="grid">' + A.items.map(function (i, n) {
       var st = i.a.length === need(i) ? "done" : i.a.length ? "part" : "";
       return '<button class="' + st + (i.f ? " flag" : "") + '" data-act="jump" data-v="' + n + '" aria-label="Question ' + (n + 1) + (st === "done" ? ", answered" : st ? ", incomplete" : ", not answered") + (i.f ? ", flagged" : "") + '">' + (n + 1) + "</button>";
     }).join("") + '</div><div class="row"><a class="btn" href="#/run">Back to questions</a><button class="btn main" data-act="submit">Submit exam</button></div>';
@@ -184,7 +194,7 @@
     return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practise it</button></div>' : "") +
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
       "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
-      '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress is saved only on this device. Use a backup to move it.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label><button class="btn" data-act="reset">Erase progress</button></div>' +
+      '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
       (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open in Safari, tap Share, then Add to Home Screen. On Android, use the browser menu.</p>') + "</div>" +
       '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgement or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
   }
@@ -192,16 +202,16 @@
   // ---------- render ----------
   var NAV = [["", "Home"], ["learn", "Learn"], ["practice", "Practice"], ["exam", "Exam"], ["progress", "Progress"]];
   function render(keep) {
-    var h = location.hash.slice(2).split("/"), r = h[0] || "", live = r === "run" || r === "overview";
-    if (S.active && Date.now() >= S.active.end) return finish(true);
-    var html = r === "learn" ? learn() : r === "cards" ? cardsPage(h[1] === "q" ? "q" : "c", EX[S.exam].d[+h[2] - 1] ? +h[2] : 0) : r === "practice" ? practicePage() : r === "exam" ? examPage() :
+    var h = location.hash.slice(2).split("/"), r = h[0] || "", paused = !!(S.active && S.active.left), live = (r === "run" || r === "overview") && !paused;
+    if (S.active && !S.active.left && Date.now() >= S.active.end) return finish(true);
+    var html = paused && (r === "run" || r === "overview") ? pausedPage() : r === "learn" ? learn() : r === "cards" ? cardsPage(h[1] === "q" ? "q" : "c", EX[S.exam].d[+h[2] - 1] ? +h[2] : 0) : r === "practice" ? practicePage() : r === "exam" ? examPage() :
       r === "run" ? runPage() : r === "overview" ? overview() : r === "result" ? result(+h[1] || 0, ["all", "flagged"].indexOf(h[2]) >= 0 ? h[2] : "wrong") : r === "progress" ? progress() : home();
     if (!html) return;
     if (!keep) $("#toast").classList.remove("on");
     app.innerHTML = html;
     document.body.classList.toggle("live", live);
     $("#top").innerHTML = '<a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="28" height="28">' + window.APP.name + "</a>";
-    var cur = r === "cards" ? "learn" : r === "result" ? "progress" : r;
+    var cur = r === "run" || r === "overview" ? "exam" : r === "cards" ? "learn" : r === "result" ? "progress" : r;
     $("#nav").innerHTML = NAV.map(function (n) { return '<a href="#/' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : "") + ">" + n[1] + "</a>"; }).join("");
     clearInterval(tick);
     if (live) tick = setInterval(function () {
@@ -214,11 +224,11 @@
   function theme() { if (S.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = S.theme; }
 
   var ACT = {
-    exam: function (b) { S.exam = b.dataset.k; deck = null; practice = null; save(); go("#/" + b.dataset.r); },
+    exam: function (b) { S.exam = b.dataset.k; deck = null; save(); go("#/" + b.dataset.r); },
     practice: function (b) { startPractice(b.dataset.d); },
-    check: function () { var it = practice.items[practice.i], q = byId[it.id], ok = E.isRight(q, it.a); practice.done = true; if (ok) practice.right++; mark(q, ok); save(); render(true); var v = $(".verdict"); if (v) v.scrollIntoView({ block: "center" }); },
-    "next-practice": function () { practice.i++; practice.done = false; render(); },
-    "end-practice": function () { practice = null; render(); },
+    check: function () { var P = S.prac, it = P.items[P.i], q = byId[it.id], ok = E.isRight(q, it.a); P.done = true; if (ok) P.right++; mark(q, ok); save(); render(true); var v = $(".verdict"); if (v) v.scrollIntoView({ block: "center" }); },
+    "next-practice": function () { S.prac.i++; S.prac.done = false; save(); render(); },
+    "end-practice": function () { S.prac = null; save(); render(); },
     flip: function () { deck.flip = true; render(true); },
     rate: function (b) {
       var c = deck.list[deck.i], s = S.c[c.id] || { b: 0, due: 0 }, v = +b.dataset.v;
@@ -227,6 +237,11 @@
     },
     "again-deck": function () { var p = location.hash.split("/"); deck.list = E.shuffle((p[2] === "q" ? QS : CARDS).filter(function (c) { return E.inDomain(c, S.exam, +p[3] || 0); })); deck.i = 0; deck.flip = false; render(); },
     start: function (b) { if (S.active) return; var n = +b.dataset.n, now = Date.now(); S.active = { k: S.exam, start: now, end: now + b.dataset.m * 6e4, i: 0, items: E.buildExam(S.exam, EX[S.exam], QS, n, S.q) }; save(); go("#/run"); },
+    pause: function () { var A = S.active, l = A.end - Date.now(); if (l <= 0) return finish(true); A.left = l; save(); go("#/run"); render(); },
+    resume: function () { // moving start as well keeps "time used" free of the break
+      var A = S.active; if (A && A.left) { var end = Date.now() + A.left; A.start += end - A.end; A.end = end; A.left = 0; save(); }
+      go("#/run");
+    },
     flag: function () { var it = S.active.items[S.active.i]; it.f = !it.f; save(); render(true); },
     step: function (b) { var A = S.active, n = A.i + +b.dataset.v; if (n >= A.items.length) return go("#/overview"); if (n >= 0) { A.i = n; save(); render(); } },
     jump: function (b) { S.active.i = +b.dataset.v; save(); go("#/run"); },
@@ -235,28 +250,38 @@
       ask("Submit your exam?", o ? o + (o === 1 ? " question is" : " questions are") + " unanswered or incomplete and will be marked wrong." : "You have answered every question. You can't change answers after this.", "Submit", "Keep working", function () { finish(false); });
     },
     export: function () { var a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.href = u; a.download = "clauditorium-backup.json"; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000); },
-    reset: function () { ask("Erase all progress?", "This removes your answers, cards, exam dates and past exams from this device. It can't be undone.", "Erase", "Cancel", function () { S = clean({ theme: S.theme }); practice = deck = null; save(); render(); toast("Progress erased"); }); },
+    reset: function () {
+      ask("Clear all progress?", "This permanently removes your answers, flashcards, exam dates, past results, settings, and any exam or practice set in progress. The site will look as if you had never visited. It can't be undone. To keep a copy, cancel and use Save backup on the Progress page.", "Clear everything", "Cancel", function () {
+        try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
+        S = clean({}); deck = null; theme(); go("#/"); setTimeout(function () { toast("All progress cleared"); }, 100);
+      }, true);
+    },
     install: function () { if (installEvt) { installEvt.prompt(); installEvt = null; render(true); } }
   };
   document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-act]"); if (b && !b.disabled) ACT[b.dataset.act](b); });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
     if (t.name === "opt") {
-      var live = location.hash === "#/run", it = live ? S.active.items[S.active.i] : practice.items[practice.i], q = byId[it.id], v = +t.value;
+      var live = location.hash === "#/run", it = live ? S.active.items[S.active.i] : S.prac.items[S.prac.i], q = byId[it.id], v = +t.value;
       if (t.type === "radio") it.a = [v];
       else if (!t.checked) it.a = it.a.filter(function (x) { return x !== v; });
       else if (it.a.length >= q.r.length) { t.checked = false; return toast("Select only " + q.r.length + ". Clear one first."); }
       else it.a.push(v);
       if (live) { save(); var nx = $('[data-act=step][data-v="1"]'); if (nx && S.active.i < S.active.items.length - 1) nx.textContent = it.a.length ? "Next" : "Skip"; }
-      else $("[data-act=check]").disabled = it.a.length !== q.r.length;
+      else { save(); $("[data-act=check]").disabled = it.a.length !== q.r.length; }
     } else if (t.dataset.date) { if (t.value) S.dates[t.dataset.date] = t.value; else delete S.dates[t.dataset.date]; save(); render(true); }
     else if (t.id === "theme") { S.theme = t.value; save(); theme(); }
     else if (t.id === "import" && t.files[0]) t.files[0].text().then(function (x) {
       var d = JSON.parse(x); if (!d || typeof d !== "object" || !d.q || !Array.isArray(d.hist)) throw 0;
-      ask("Restore this backup?", "It replaces the progress on this device.", "Restore", "Cancel", function () { S = clean(d); practice = deck = null; save(); theme(); render(); toast("Backup restored"); });
+      ask("Restore this backup?", "It replaces the progress on this device.", "Restore", "Cancel", function () { S = clean(d); deck = null; save(); theme(); render(); toast("Backup restored"); });
     }).catch(function () { toast("That file is not a Clauditorium backup"); });
   });
   window.addEventListener("hashchange", function () { render(); });
+  window.addEventListener("storage", function (e) { // another tab saved or cleared progress
+    if (e.key !== KEY && e.key !== null) return;
+    try { S = clean(JSON.parse(e.newValue || "{}")); } catch (x) { S = clean({}); }
+    deck = null; theme(); render(true);
+  });
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (location.hash === "#/progress") render(true); });
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () {});
   theme(); render();
