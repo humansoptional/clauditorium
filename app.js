@@ -3,7 +3,7 @@
   var E = window.Engine, EX = window.EXAMS, QS = window.QUESTIONS, CARDS = window.CARDS, KEY = "clauditorium.v1", DAY = 864e5;
   var byId = {}; QS.forEach(function (q) { byId[q.id] = q; });
   var $ = function (s) { return document.querySelector(s); };
-  var app = $("#app"), tick = null, deck = null, installEvt = null, memoryOnly = false;
+  var app = $("#app"), tick = null, deck = null, installEvt = null, swReg = null, updateReady = false, memoryOnly = false;
 
   // ---------- saved data ----------
   function clean(d) { // also used on imported backups, so never trust the shape
@@ -201,8 +201,8 @@
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
       "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
       '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
-      (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
-      '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgment or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
+      (installEvt ? '<button class="btn main wide" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
+      '<h2>About</h2><p><b>Version ' + window.APP.version + '</b></p><button class="btn" data-act="update">Check for updates</button><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgment or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
   }
 
   // ---------- render ----------
@@ -215,7 +215,7 @@
     if (!html) return;
     if (!keep) $("#toast").classList.remove("on");
     app.innerHTML = html;
-    document.body.classList.toggle("live", live);
+    document.body.classList.toggle("live", live); showUpdate();
     $("#top").innerHTML = '<a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="28" height="28">' + window.APP.name + "</a>";
     var cur = r === "run" || r === "overview" ? "exam" : r === "cards" ? "learn" : r === "result" ? "progress" : r;
     $("#nav").innerHTML = NAV.map(function (n) { return '<a href="#/' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : "") + ">" + n[1] + "</a>"; }).join("");
@@ -227,6 +227,7 @@
     }, 500);
     if (!keep) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
   }
+  function showUpdate() { $("#update").hidden = !updateReady || document.body.classList.contains("live"); } // never during an exam
   function theme() { if (S.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = S.theme; }
 
   var ACT = {
@@ -262,6 +263,13 @@
         S = clean({}); deck = null; theme(); go("#/"); setTimeout(function () { toast("All progress cleared"); }, 100);
       }, true);
     },
+    refresh: function () { location.reload(); },
+    update: function () {
+      if (updateReady) return location.reload();
+      if (!swReg) return toast("Updates aren't available in this browser");
+      toast("Checking for updates…");
+      swReg.update().then(function (r) { if (!r.installing && !r.waiting && !updateReady) toast("You have the latest version, " + window.APP.version); }).catch(function () { toast("Can't check right now. Are you online?"); });
+    },
     install: function () { if (installEvt) { installEvt.prompt(); installEvt = null; render(true); } }
   };
   document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-act]"); if (b && !b.disabled) ACT[b.dataset.act](b); });
@@ -289,6 +297,13 @@
     deck = null; theme(); render(true);
   });
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (location.hash === "#/progress") render(true); });
-  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () {});
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    var hadWorker = !!navigator.serviceWorker.controller, lastCheck = Date.now();
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (r) { swReg = r; }).catch(function () {});
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (hadWorker) { updateReady = true; showUpdate(); } hadWorker = true; });
+    var check = function () { if (swReg && document.visibilityState === "visible" && Date.now() - lastCheck > 6e4) { lastCheck = Date.now(); swReg.update().catch(function () {}); } };
+    document.addEventListener("visibilitychange", check); // coming back to the app
+    window.addEventListener("focus", check);
+  }
   theme(); render();
 })();
