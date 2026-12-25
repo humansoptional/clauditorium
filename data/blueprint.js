@@ -1,6 +1,6 @@
 // Exam blueprints. Weights and item counts follow the exam guides in force after 7 December 2026.
 // d: [domain name, weight %, full-mock question count, [study notes], [doc link keys]]
-window.APP = { name: "Clauditorium", version: "1.5.0", checked: "24 December 2026" };
+window.APP = { name: "Clauditorium", version: "1.6.0", checked: "24 December 2026" };
 
 window.LINKS = {
   prompt: ["Prompt engineering overview", "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"],

@@ -8,7 +8,7 @@
   // ---------- saved data ----------
   function clean(d) { // also used on imported backups, so never trust the shape
     d = d && typeof d === "object" ? d : {};
-    var o = { exam: EX[d.exam] ? d.exam : "AF", theme: ["light", "dark"].indexOf(d.theme) >= 0 ? d.theme : "auto", q: {}, c: {}, dates: {}, hist: [], active: null, prac: null };
+    var o = { exam: EX[d.exam] ? d.exam : "AF", theme: ["light", "dark"].indexOf(d.theme) >= 0 ? d.theme : "auto", q: {}, c: {}, dates: {}, hist: [], active: null, prac: null, backup: Math.min(Date.now(), +d.backup || 0), snooze: Math.min(Date.now() + 3 * DAY, +d.snooze || 0) };
     Object.keys(d.q || {}).forEach(function (k) { if (byId[k]) o.q[k] = { n: +d.q[k].n || 0, ok: d.q[k].ok ? 1 : 0 }; });
     CARDS.concat(QS).forEach(function (c) { var x = (d.c || {})[c.id]; if (x) o.c[c.id] = { b: Math.min(5, Math.max(0, +x.b || 0)), due: +x.due || 0 }; });
     Object.keys(EX).forEach(function (k) { var v = (d.dates || {})[k]; if (/^\d{4}-\d\d-\d\d$/.test(v)) o.dates[k] = v; });
@@ -65,15 +65,22 @@
     var A = S.active;
     return '<div class="card center"><h1>Exam paused</h1><p class="big">' + clock(A.left) + "</p><p>" + EX[A.k].code + " · question " + (A.i + 1) + " of " + A.items.length + '</p><p>The clock has stopped and your answers are saved. You can close the page and come back later in this browser.</p><div class="row mid"><button class="btn main" data-act="resume">Resume exam</button><a class="btn" href="#/">Home</a></div></div>';
   }
+  function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function unsaved() { return S.hist.filter(function (h) { return h.at > S.backup; }); }
+  function lastBackup() { return S.backup ? "Last backup: " + new Date(S.backup).toLocaleDateString() : "No backup yet"; }
+  function backupReminder() { // three results, or one that is three days old, without a backup
+    var u = unsaved(), now = Date.now();
+    if (now < S.snooze || !(u.length >= 3 || u.some(function (h) { return now - h.at > 3 * DAY; }))) return "";
+    return '<section class="card remind" id="remind"><h2>Back up your progress</h2><p>' + (u.length === 1 ? "1 exam result is" : u.length + " exam results are") + " saved only on this device. " + lastBackup() + '.</p><div class="row"><button class="btn main" data-act="export">Save backup</button><button class="btn" data-act="snooze">Not now</button></div></section>';
+  }
   function iosHelp() {
-    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (!ios || navigator.standalone) return "";
+    if (!isIOS() || navigator.standalone) return "";
     return '<details class="card" id="ios"><summary><b>Add this app to your Home Screen</b></summary><ol><li>Open this page in <b>Safari</b>. A link opened inside another app may not show the option.</li><li>Tap <b>Share</b> (a square with an arrow pointing up). If you don\'t see it, tap the <b>•••</b> button by the address bar, then <b>Share</b>.</li><li>Scroll down the list and tap <b>Add to Home Screen</b>. If it is missing, tap <b>More</b> or <b>Edit Actions</b> and look there.</li><li>Tap <b>Add</b>.</li></ol><p class="sub">The Home Screen app keeps its own progress. To bring yours along, use Save backup and Restore backup on the Progress page.</p></details>';
   }
   function home() {
     var today = new Date(); today.setHours(0, 0, 0, 0);
     return '<section class="hero"><h1>Take your seat.</h1><p>Practice exams, flashcards and study notes for all five Claude certifications.</p></section>' +
-      iosHelp() + resumeCard() +
+      backupReminder() + iosHelp() + resumeCard() +
       (S.prac && S.prac.i < S.prac.items.length ? '<a class="card resume" href="#/practice"><b>Practice set in progress</b><span>' + EX[S.prac.k].code + " · question " + (S.prac.i + 1) + " of " + S.prac.items.length + "</span><span class=go>Continue</span></a>" : "") +
       Object.keys(EX).map(function (k) {
         var e = EX[k], m = mastery(k, 0), dt = S.dates[k], days = dt ? Math.round((new Date(dt + "T00:00:00") - today) / DAY) : null;
@@ -187,7 +194,7 @@
     var e = EX[h.k], g = E.grade(h.k, e, h.items, byId);
     var show = h.items.map(function (i, x) { return [i, x]; }).filter(function (p) { return f === "all" || (f === "flagged" ? p[0].f : !E.isRight(byId[p[0].id], p[0].a)); });
     return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + (g.unscored ? " scored questions right, plus " + g.unscoredRight + " of " + g.unscored + " unscored" : " questions right") + " · " + clock(h.used) + " used</p></section>" +
-      '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p>' + (g.unscored ? '<p class="fine">Like the real exam, a full mock has ' + g.unscored + " unscored questions. They don't affect your score or the domain results, and are labeled below.</p>" : "") + '<h2>By domain</h2>' +
+      (h.at > S.backup ? '<div class="card" id="keep"><p><b>Keep this result</b><br>It is saved only on this device. ' + lastBackup() + '.</p><button class="btn main" data-act="export">Save backup</button></div>' : '<p class="sub">✓ Included in your last backup</p>') + '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p>' + (g.unscored ? '<p class="fine">Like the real exam, a full mock has ' + g.unscored + " unscored questions. They don't affect your score or the domain results, and are labeled below.</p>" : "") + '<h2>By domain</h2>' +
       e.d.map(function (d, i) { var p = pct(g.d[i][0], g.d[i][1]); return g.d[i][1] ? '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + g.d[i][0] + "/" + g.d[i][1] + "</b></div>" + bar(p, p + "%") + "</div>" : ""; }).join("") +
       "<h2>Review answers</h2>" + '<div class="tabs" role="group" aria-label="Filter">' + [["wrong", "Missed"], ["flagged", "Flagged"], ["all", "All"]].map(function (x) { return '<a href="#/result/' + n + "/" + x[0] + '"' + (f === x[0] ? ' aria-current="true"' : "") + ">" + x[1] + "</a>"; }).join("") + "</div>" +
       (show.map(function (p) {
@@ -200,7 +207,7 @@
     return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practice it</button></div>' : "") +
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
       "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
-      '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
+      '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><p class="sub">' + lastBackup() + '</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
       (installEvt ? '<button class="btn main wide" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
       '<h2>About</h2><p><b>Version ' + window.APP.version + '</b></p><button class="btn" data-act="update">Check for updates</button><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgment or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
   }
@@ -256,7 +263,17 @@
       var o = S.active.items.filter(function (i) { return i.a.length < byId[i.id].r.length; }).length;
       ask("Submit your exam?", o ? o + (o === 1 ? " question is" : " questions are") + " unanswered or incomplete and will be marked wrong." : "You have answered every question. You can't change answers after this.", "Submit", "Keep working", function () { finish(false); });
     },
-    export: function () { var a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.href = u; a.download = "clauditorium-backup.json"; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000); },
+    export: function () {
+      var now = Date.now(), d = new Date(now), pad = function (x) { return String(x).padStart(2, "0"); };
+      var text = JSON.stringify(Object.assign({}, S, { backup: now, snooze: 0 }));
+      var name = "clauditorium-backup-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json";
+      var done = function () { S.backup = now; S.snooze = 0; save(); render(true); toast("Backup saved"); };
+      var download = function () { var a = document.createElement("a"), u = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.href = u; a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); done(); };
+      var file = isIOS() && navigator.canShare && new File([text], name, { type: "application/json" });
+      if (file && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).then(done).catch(function (e) { if (e && e.name === "AbortError") toast("Backup canceled"); else download(); });
+      else download();
+    },
+    snooze: function () { S.snooze = Date.now() + 3 * DAY; save(); render(true); },
     reset: function () {
       ask("Clear all progress?", "This permanently removes your answers, flashcards, exam dates, past results, settings, and any exam or practice set in progress. The site will look as if you had never visited. It can't be undone. To keep a copy, cancel and use Save backup on the Progress page.", "Clear everything", "Cancel", function () {
         try { localStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
