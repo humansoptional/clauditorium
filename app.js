@@ -65,10 +65,15 @@
     var A = S.active;
     return '<div class="card center"><h1>Exam paused</h1><p class="big">' + clock(A.left) + "</p><p>" + EX[A.k].code + " · question " + (A.i + 1) + " of " + A.items.length + '</p><p>The clock has stopped and your answers are saved. You can close the page and come back later in this browser.</p><div class="row mid"><button class="btn main" data-act="resume">Resume exam</button><a class="btn" href="#/">Home</a></div></div>';
   }
+  function iosHelp() {
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios || navigator.standalone) return "";
+    return '<details class="card" id="ios"><summary><b>Add this app to your Home Screen</b></summary><ol><li>Open this page in <b>Safari</b>. A link opened inside another app may not show the option.</li><li>Tap <b>Share</b> (a square with an arrow pointing up). If you don\'t see it, tap the <b>•••</b> button by the address bar, then <b>Share</b>.</li><li>Scroll down the list and tap <b>Add to Home Screen</b>. If it is missing, tap <b>More</b> or <b>Edit Actions</b> and look there.</li><li>Tap <b>Add</b>.</li></ol><p class="sub">The Home Screen app keeps its own progress. To bring yours along, use Save backup and Restore backup on the Progress page.</p></details>';
+  }
   function home() {
     var today = new Date(); today.setHours(0, 0, 0, 0);
     return '<section class="hero"><h1>Take your seat.</h1><p>Practice exams, flashcards and study notes for all five Claude certifications.</p></section>' +
-      resumeCard() +
+      iosHelp() + resumeCard() +
       (S.prac && S.prac.i < S.prac.items.length ? '<a class="card resume" href="#/practice"><b>Practice set in progress</b><span>' + EX[S.prac.k].code + " · question " + (S.prac.i + 1) + " of " + S.prac.items.length + "</span><span class=go>Continue</span></a>" : "") +
       Object.keys(EX).map(function (k) {
         var e = EX[k], m = mastery(k, 0), dt = S.dates[k], days = dt ? Math.round((new Date(dt + "T00:00:00") - today) / DAY) : null;
@@ -109,8 +114,9 @@
   function practicePage() {
     if (S.prac) return practiceRun();
     var missed = pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }).length;
+    var hard = pool(S.exam, 0).filter(function (q) { return q.hard; }).length;
     return "<h1>Practice</h1>" + picker("practice") + "<p>Untimed. You see the answer, the reason and an example after each question.</p>" +
-      '<div class="row"><button class="btn main" data-act="practice" data-d="0">Mixed set of 10</button><button class="btn" data-act="practice" data-d="missed"' + (missed ? "" : " disabled") + ">Missed questions (" + missed + ")</button></div>" +
+      '<div class="row"><button class="btn main" data-act="practice" data-d="0">Mixed set of 10</button><button class="btn" data-act="practice" data-d="missed"' + (missed ? "" : " disabled") + ">Missed questions (" + missed + ")</button>" + (hard ? '<button class="btn" data-act="practice" data-d="hard">Hard set of 10 (' + hard + " in all)</button>" : "") + "</div>" +
       "<h2>By domain</h2>" + EX[S.exam].d.map(function (d, i) {
         var m = mastery(S.exam, i + 1);
         return '<button class="card line" data-act="practice" data-d="' + (i + 1) + '"><span><b>' + esc(d[0]) + "</b><small>" + m.n + " questions · " + m.pct + "% mastered</small>" + bar(m.pct, m.pct + "% mastered") + "</span></button>";
@@ -128,15 +134,15 @@
   function unsure(q) { return q.note ? '<span class="warn" role="img" aria-label="Less certain answer">!</span> ' : ""; }
   function explain(q) { return (q.note ? '<div class="note">' + unsure(q) + "<b>Less certain answer</b><p>" + md(q.note) + "</p></div>" : "") + '<div class="why"><b>Why</b><p>' + md(q.why) + '</p></div><div class="ex"><b>Example</b><p>' + md(q.ex) + "</p></div>"; }
   function startPractice(d) {
-    var p = d === "missed" ? pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }) : pool(S.exam, +d);
-    S.prac = { k: S.exam, i: 0, right: 0, done: false, items: E.pick(p, d === "0" ? 10 : p.length, S.q).map(function (q) { return { id: q.id, o: E.layout(q), a: [] }; }) };
+    var p = d === "missed" ? pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }) : d === "hard" ? pool(S.exam, 0).filter(function (q) { return q.hard; }) : pool(S.exam, +d);
+    S.prac = { k: S.exam, i: 0, right: 0, done: false, items: E.pick(p, d === "0" || d === "hard" ? 10 : p.length, S.q).map(function (q) { return { id: q.id, o: E.layout(q), a: [] }; }) };
     save(); go("#/practice");
   }
   function practiceRun() {
     var P = S.prac, it = P.items[P.i];
     if (!it) return '<div class="card center"><h1>Set complete</h1><p class="big">' + P.right + " / " + P.items.length + '</p><p>Questions you missed are saved under "Missed questions".</p><button class="btn main" data-act="end-practice">Back to Practice</button></div>';
     var q = byId[it.id];
-    return '<button class="back" data-act="end-practice">End set</button><p class="sub">Question ' + (P.i + 1) + " of " + P.items.length + " · " + EX[P.k].code + " · " + esc(EX[P.k].d[E.domainOf(q, P.k) - 1][0]) + "</p>" + bar(pct(P.i, P.items.length), "Set progress") +
+    return '<button class="back" data-act="end-practice">End set</button><p class="sub">Question ' + (P.i + 1) + " of " + P.items.length + " · " + EX[P.k].code + " · " + esc(EX[P.k].d[E.domainOf(q, P.k) - 1][0]) + (q.hard ? " · Hard" : "") + "</p>" + bar(pct(P.i, P.items.length), "Set progress") +
       scenario(q, P.k) + '<h2 class="stem">' + unsure(q) + md(q.q) + "</h2>" + options(q, it, P.done ? "checked" : "live") +
       (P.done ? '<p class="verdict ' + (E.isRight(q, it.a) ? "ok" : "no") + '">' + (E.isRight(q, it.a) ? "Correct" : "Not quite") + "</p>" + explain(q) + '<button class="btn main wide" data-act="next-practice">Next</button>'
         : '<button class="btn main wide" data-act="check" ' + (it.a.length === q.r.length ? "" : "disabled") + ">Check answer</button>");
@@ -195,7 +201,7 @@
       e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
       "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
       '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress saves automatically, only in this browser. Use a backup to move it. On iPhone, add the app to your Home Screen: Safari can clear a website\'s saved data after 7 days without a visit.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label></div><hr><p><b>Start again</b><br>Remove everything saved here, as if you had never visited.</p><button class="btn danger" data-act="reset">Clear all progress</button>' +
-      (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open in Safari, tap Share, then Add to Home Screen. On Android, use the browser menu.</p>') + "</div>" +
+      (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open this site in Safari and follow the steps on the Home page. On Android, use the browser menu.</p>') + "</div>" +
       '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgement or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
   }
 

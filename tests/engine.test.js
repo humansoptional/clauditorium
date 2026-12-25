@@ -1,9 +1,10 @@
 // Run: node tests/engine.test.js
 const assert = require("assert"), path = require("path"); global.window = global;
-["data/blueprint", "data/q-associate", "data/q-agents", "data/q-build", "data/q-operate", "data/q-extra", "data/cards", "engine"].forEach(f => require(path.join(__dirname, "..", f + ".js")));
+["data/blueprint", "data/q-associate", "data/q-agents", "data/q-build", "data/q-operate", "data/q-extra", "data/q-hard", "data/cards", "engine"].forEach(f => require(path.join(__dirname, "..", f + ".js")));
 const E = Engine, byId = Object.fromEntries(QUESTIONS.map(q => [q.id, q]));
 assert.equal(Object.keys(byId).length, QUESTIONS.length, "question ids are unique");
 assert.equal(new Set(CARDS.map(c => c.id)).size, CARDS.length, "card ids are unique");
+QUESTIONS.forEach(q => { const k = q.tags.split(" ").map(t => t.slice(0, 2)); assert.equal(new Set(k).size, k.length, "one domain per exam: " + q.q); });
 QUESTIONS.forEach(q => { assert(q.why && q.ex, q.q); assert.equal(q.r.length + q.w.length, q.r.length > 1 ? 5 : 4, q.q); assert.equal(q.r.length === 2, /\bTWO\b/.test(q.q), q.q); });
 for (const [k, e] of Object.entries(EXAMS)) {
   assert.equal(e.d.reduce((a, d) => a + d[1], 0), 100); assert.equal(e.d.reduce((a, d) => a + d[2], 0), e.items);
