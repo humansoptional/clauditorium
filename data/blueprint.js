@@ -1,6 +1,6 @@
 // Exam blueprints. Weights and item counts follow the exam guides in force after 7 December 2026.
 // d: [domain name, weight %, full-mock question count, [study notes], [doc link keys]]
-window.APP = { name: "Clauditorium", version: "1.7.0", checked: "24 December 2026" };
+window.APP = { name: "Clauditorium", version: "1.7.1", checked: "25 December 2026" };
 
 window.LINKS = {
   prompt: ["Prompt engineering overview", "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"],
@@ -92,10 +92,10 @@ window.EXAMS = {
     ] }
 };
 // Questions reworded after release keep their old id, so saved progress still matches: { new id: old id }.
-window.SAME_AS = {"qa4ex05": "qij1zks", "q1mrssmq": "q11yih17", "q1oo7sok": "q1k7225p", "q1yrgaea": "q1jcct0r", "q6y1fob": "q1irlwb6", "q8yl4i3": "q15q7i0y", "q4cdo3y": "q7895vr", "qz5iyes": "q12dy671", "q9oobx4": "q1aqtkc1", "qe0u8va": "q1ojzde7", "qk1sf8w": "q1tr5ord", "q109a7ke": "qfhihdz", "q1ox1fwo": "qyfl5z5", "qsmkv86": "qghzs3n", "q1wz5lu6": "q1ox0cuf", "qup81jk": "q1vsnm2k", "q1dngrrl": "q1dnh56p", "qxwlw23": "q6w3iuw", "qzn24zi": "q1nxc5le"};
+window.SAME_AS = {"qa4ex05": "qij1zks", "q1mrssmq": "q11yih17", "q1oo7sok": "q1k7225p", "q1yrgaea": "q1jcct0r", "q6y1fob": "q1irlwb6", "q8yl4i3": "q15q7i0y", "q4cdo3y": "q7895vr", "qz5iyes": "q12dy671", "q9oobx4": "q1aqtkc1", "qe0u8va": "q1ojzde7", "qk1sf8w": "q1tr5ord", "q109a7ke": "qfhihdz", "q1ox1fwo": "qyfl5z5", "qsmkv86": "qghzs3n", "q1wz5lu6": "q1ox0cuf", "qup81jk": "q1vsnm2k", "q1dngrrl": "q1dnh56p", "qxwlw23": "q6w3iuw", "qzn24zi": "q1nxc5le", "q1n4h941": "qtc2gc3", "qpfltw7": "q1n5jlni", "q1hc9mrh": "q12eshko"};
 window.QUESTIONS = [];
 // Q(tags, stem, [correct...], [wrong...], explanation, example)
-// tags: "AF1" = exam AF, domain 1. "RF1@3" = also uses scenario 3. Options are shuffled at display time.
+// tags: "AF1" = exam AF, domain 1. "RF1@3" = also uses scenario 3. "DF6~" = no longer used in that exam, kept so that old results still open. Options are shuffled at display time.
 window.Q = function (tags, stem, right, wrong, why, ex) {
   // The id comes from the question text, so saved progress survives reordering.
   var h = 5381; for (var i = 0; i < stem.length; i++) h = ((h * 33) ^ stem.charCodeAt(i)) >>> 0;

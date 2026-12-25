@@ -20,7 +20,7 @@ The clock stops when you pause, leave the exam or are inactive for 5 minutes. Th
 ## Questions
 All questions are original. Exam dumps are not used. Each exam has two full mocks (Set 1 and Set 2) with no question in common, and three half mocks. A random mix prefers questions you have not seen.
 `data/q-hard.js` holds harder questions for the two Professional exams. Practice has a "Hard set" button for them.
-A "!" marks an answer that depends on judgment or on features that may change. The reasons are at the end of `data/q-extra.js`.
+A "!" marks an answer that depends on judgment or on features that may change. The reasons are at the end of `data/q-more.js`.
 
 ## Files
 - `data/` holds the exam blueprints, questions and concept cards

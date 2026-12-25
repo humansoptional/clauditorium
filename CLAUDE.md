@@ -6,6 +6,7 @@
 - Keep the right answer from being the longest option. Every question needs a reason and an example.
 - Original questions only. Never add dumps or real exam items. Check facts against official docs.
 - Question ids are hashes of the stem. If you edit a stem, add `new id: old id` to `SAME_AS` in `data/blueprint.js`, or saved progress for that question is lost.
+- Never remove an exam tag from a published question: past exams that contain it would be dropped. Write `DF6~` to retire it from new sets and keep old results readable.
 - Use US spelling everywhere (practice, organization, judgment, behavior).
 - After any change: run `node tests/engine.test.js` and change `VERSION` in `sw.js`.
 - Keep the "unofficial" and "estimated score" wording. Ask the owner before publishing.

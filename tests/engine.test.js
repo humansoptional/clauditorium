@@ -37,6 +37,10 @@ for (const [k, e] of Object.entries(EXAMS)) { // numbered sets: right size and d
   const f = E.buildExam("RP", e, QUESTIONS, 70, {}); f.forEach(i => { i.a = i.u ? [] : byId[i.id].r.map((_, j) => j); });
   const h = E.grade("RP", e, f, byId); assert.deepEqual([h.right, h.scored, h.unscoredRight, h.unscored, h.score], [60, 60, 0, 10, 1000]);
 }
+{ // a "~" tag keeps old results readable, and no new exam or practice set uses the question
+  const old = QUESTIONS.filter(q => /~/.test(q.tags)); assert(old.length);
+  old.forEach(q => q.tags.split(" ").filter(t => t.endsWith("~")).forEach(t => { const k = t.slice(0, 2); assert.equal(E.domainOf(q, k), +t[2]); assert(!E.inDomain(q, k, 0) && !E.inDomain(q, k, +t[2])); }));
+}
 const two = QUESTIONS.find(q => q.r.length === 2);
 assert(E.isRight(two, [1, 0])); assert(!E.isRight(two, [0])); assert(!E.isRight(two, [0, 2]));
 assert(E.scaled(41, 60) < 720 && E.scaled(42, 60) >= 720);
