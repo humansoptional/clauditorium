@@ -1,0 +1,263 @@
+(function () {
+  "use strict";
+  var E = window.Engine, EX = window.EXAMS, QS = window.QUESTIONS, CARDS = window.CARDS, KEY = "clauditorium.v1", DAY = 864e5;
+  var byId = {}; QS.forEach(function (q) { byId[q.id] = q; });
+  var $ = function (s) { return document.querySelector(s); };
+  var app = $("#app"), tick = null, practice = null, deck = null, installEvt = null, memoryOnly = false;
+
+  // ---------- saved data ----------
+  function clean(d) { // also used on imported backups, so never trust the shape
+    d = d && typeof d === "object" ? d : {};
+    var o = { exam: EX[d.exam] ? d.exam : "AF", theme: ["light", "dark"].indexOf(d.theme) >= 0 ? d.theme : "auto", q: {}, c: {}, dates: {}, hist: [], active: null };
+    Object.keys(d.q || {}).forEach(function (k) { if (byId[k]) o.q[k] = { n: +d.q[k].n || 0, ok: d.q[k].ok ? 1 : 0 }; });
+    CARDS.concat(QS).forEach(function (c) { var x = (d.c || {})[c.id]; if (x) o.c[c.id] = { b: Math.min(5, Math.max(0, +x.b || 0)), due: +x.due || 0 }; });
+    Object.keys(EX).forEach(function (k) { var v = (d.dates || {})[k]; if (/^\d{4}-\d\d-\d\d$/.test(v)) o.dates[k] = v; });
+    var okItems = function (a) {
+      return Array.isArray(a) && a.length > 0 && a.every(function (i) {
+        var q = i && byId[i.id]; if (!q || !Array.isArray(i.o) || !Array.isArray(i.a)) return false;
+        var n = q.r.length + q.w.length;
+        return i.o.length === n && i.o.slice().sort().every(function (v, j) { return v === j; }) && i.a.every(function (v) { return Number.isInteger(v) && v >= 0 && v < n; });
+      });
+    };
+    var item = function (i) { return { id: i.id, o: i.o, a: i.a, f: !!i.f, u: !!i.u }; };
+    var fits = function (k, items) { return EX[k] && okItems(items) && items.every(function (i) { return E.domainOf(byId[i.id], k); }); };
+    (Array.isArray(d.hist) ? d.hist : []).forEach(function (h) { if (h && fits(h.k, h.items)) o.hist.push({ k: h.k, at: +h.at || 0, used: +h.used || 0, items: h.items.map(item) }); });
+    if (d.active && fits(d.active.k, d.active.items)) o.active = { k: d.active.k, start: +d.active.start || 0, end: +d.active.end || 0, i: Math.min(d.active.items.length - 1, Math.max(0, +d.active.i || 0)), items: d.active.items.map(item) };
+    return o;
+  }
+  var S;
+  try { S = clean(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = clean({}); }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (e) { if (!memoryOnly) { memoryOnly = true; toast("Progress can't be saved in this browser"); } }
+  }
+
+  // ---------- helpers ----------
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function md(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+  function toast(m) { var t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove("on"); }, 2600); }
+  function clock(ms) { var s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s %= 60; return (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0"); }
+  function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
+  function pool(k, d) { return QS.filter(function (q) { return E.inDomain(q, k, d); }); }
+  function mastery(k, d) { var p = pool(k, d), ok = p.filter(function (q) { return (S.q[q.id] || {}).ok; }).length; return { ok: ok, n: p.length, seen: p.filter(function (q) { return S.q[q.id]; }).length, pct: pct(ok, p.length) }; }
+  function mark(q, ok) { var s = S.q[q.id] || (S.q[q.id] = { n: 0, ok: 0 }); s.n++; s.ok = ok ? 1 : 0; }
+  function bar(p, label) { return '<div class="bar" role="img" aria-label="' + esc(label) + '"><i style="width:' + p + '%"></i></div>'; }
+  function go(h) { if (location.hash === h) render(); else location.hash = h; }
+  function ask(title, body, yes, no, fn) {
+    var d = $("#dlg");
+    d.innerHTML = "<h2>" + esc(title) + "</h2><p>" + esc(body) + '</p><div class="row end"><button class="btn" value="n">' + esc(no) + '</button><button class="btn main" value="y">' + esc(yes) + "</button></div>";
+    d.querySelectorAll("button").forEach(function (b) { b.onclick = function () { d.close(); if (b.value === "y") fn(); }; });
+    d.showModal();
+  }
+  function picker(route) {
+    return '<div class="tabs" role="group" aria-label="Certification">' + Object.keys(EX).map(function (k) {
+      return '<button data-act="exam" data-k="' + k + '" data-r="' + route + '" aria-pressed="' + (S.exam === k) + '">' + EX[k].code + "</button>";
+    }).join("") + '</div><p class="sub"><b>' + EX[S.exam].name + ", " + EX[S.exam].level + "</b> · guide " + EX[S.exam].guide + "</p>";
+  }
+
+  // ---------- pages ----------
+  function home() {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    return '<section class="hero"><h1>Take your seat.</h1><p>Practice exams, flashcards and study notes for all five Claude certifications.</p></section>' +
+      (S.active ? '<a class="card resume" href="#/run"><b>Exam in progress</b><span>' + EX[S.active.k].code + " · the clock is still running</span><span class=go>Resume</span></a>" : "") +
+      Object.keys(EX).map(function (k) {
+        var e = EX[k], m = mastery(k, 0), dt = S.dates[k], days = dt ? Math.round((new Date(dt + "T00:00:00") - today) / DAY) : null;
+        var best = S.hist.filter(function (h) { return h.k === k; }).reduce(function (a, h) { return Math.max(a, E.grade(k, EX[k], h.items, byId).score); }, 0);
+        return '<article class="card"><div class="split"><div><h2>' + e.name + " <small>" + e.level + "</small></h2><p class=sub>" + e.code + " · " + e.items + " questions · " + e.minutes + " min</p></div>" +
+          (days === null ? "" : '<div class="days"><b>' + (days < 0 ? "✓" : days) + "</b><span>" + (days < 0 ? "date passed" : days === 1 ? "day to go" : "days to go") + "</span></div>") + "</div>" +
+          bar(m.pct, m.pct + "% mastered") + '<p class="sub">' + m.ok + " of " + m.n + " questions mastered" + (best ? " · best mock " + best : "") + "</p>" +
+          '<div class="row"><button class="btn main" data-act="exam" data-k="' + k + '" data-r="learn">Study</button><button class="btn" data-act="exam" data-k="' + k + '" data-r="exam">Mock exam</button>' +
+          '<label class="date">Exam date <input type="date" data-date="' + k + '" value="' + (dt || "") + '"></label></div></article>';
+      }).join("") + '<p class="fine">Independent study aid. Not affiliated with or endorsed by Anthropic or Pearson. Questions are original and are not real exam items.</p>';
+  }
+  function learn() {
+    var e = EX[S.exam];
+    return "<h1>Learn</h1>" + picker("learn") + '<div class="row"><a class="btn main" href="#/cards/c/0">Concept cards</a><a class="btn" href="#/cards/q/0">Question cards</a></div>' +
+      "<p>" + esc(e.who) + "</p>" + e.d.map(function (d, i) {
+        var m = mastery(S.exam, i + 1);
+        return '<details class="card"' + (i ? "" : " open") + "><summary><span><b>" + esc(d[0]) + "</b><small>" + d[1] + "% of the exam · " + m.pct + "% mastered</small></span></summary><ul>" +
+          d[3].map(function (n) { return "<li>" + md(n) + "</li>"; }).join("") + '</ul><div class="row"><a class="btn" href="#/cards/c/' + (i + 1) + '">Cards</a><button class="btn" data-act="practice" data-d="' + (i + 1) + '">Practise</button></div><p class="sub">Official reading: ' +
+          d[4].map(function (l) { var x = window.LINKS[l]; return '<a target="_blank" rel="noopener noreferrer" href="' + x[1] + '">' + esc(x[0]) + "</a>"; }).join(" · ") + "</p></details>";
+      }).join("");
+  }
+  function cardsPage(kind, d) {
+    var sig = S.exam + kind + d;
+    if (!deck || deck.sig !== sig) {
+      var all = (kind === "c" ? CARDS : QS).filter(function (c) { return E.inDomain(c, S.exam, d); }), now = Date.now();
+      var due = all.filter(function (c) { return !S.c[c.id] || S.c[c.id].due <= now; });
+      deck = { sig: sig, list: E.shuffle(due), i: 0, flip: false, total: all.length };
+    }
+    var name = d ? EX[S.exam].d[d - 1][0] : "All domains", head = '<a class="back" href="#/learn">Learn</a><h1>' + (kind === "c" ? "Concept cards" : "Question cards") + '</h1><p class="sub">' + EX[S.exam].code + " · " + esc(name) + "</p>";
+    var c = deck.list[deck.i];
+    if (!c) return head + '<div class="card center"><h2>' + (deck.list.length ? "Deck finished" : "Nothing due right now") + "</h2><p>" + (deck.total ? "Cards come back when they are due: the better you know one, the longer it waits." : "No cards for this domain yet.") + '</p><div class="row mid"><button class="btn main" data-act="again-deck">Go through all ' + deck.total + '</button><a class="btn" href="#/learn">Back to Learn</a></div></div>';
+    var front = kind === "c" ? c.front : c.q, back = kind === "c" ? "<p class=ans>" + md(c.back) + "</p>" : c.r.map(function (r) { return "<p class=ans>" + md(r) + "</p>"; }).join("") + "<p>" + md(c.why) + "</p>" + (c.note ? '<div class="note">' + unsure(c) + "<b>Less certain answer</b><p>" + md(c.note) + "</p></div>" : "");
+    return head + '<p class="sub">Card ' + (deck.i + 1) + " of " + deck.list.length + "</p>" + bar(pct(deck.i, deck.list.length), "Deck progress") +
+      '<div class="card flash"><h2>' + md(front) + "</h2>" + (deck.flip ? "<hr>" + back + '<div class="ex"><b>Example</b><p>' + md(c.ex) + "</p></div>" : "") + "</div>" +
+      (deck.flip ? '<div class="row three"><button class="btn" data-act="rate" data-v="0">Again</button><button class="btn" data-act="rate" data-v="1">Got it</button><button class="btn" data-act="rate" data-v="2">Easy</button></div>'
+        : '<button class="btn main wide" data-act="flip">Show answer</button>');
+  }
+  function practicePage() {
+    if (practice) return practiceRun();
+    var missed = pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }).length;
+    return "<h1>Practice</h1>" + picker("practice") + "<p>Untimed. You see the answer, the reason and an example after each question.</p>" +
+      '<div class="row"><button class="btn main" data-act="practice" data-d="0">Mixed set of 10</button><button class="btn" data-act="practice" data-d="missed"' + (missed ? "" : " disabled") + ">Missed questions (" + missed + ")</button></div>" +
+      "<h2>By domain</h2>" + EX[S.exam].d.map(function (d, i) {
+        var m = mastery(S.exam, i + 1);
+        return '<button class="card line" data-act="practice" data-d="' + (i + 1) + '"><span><b>' + esc(d[0]) + "</b><small>" + m.n + " questions · " + m.pct + "% mastered</small>" + bar(m.pct, m.pct + "% mastered") + "</span></button>";
+      }).join("");
+  }
+  function options(q, it, mode) { // mode: live, checked
+    var all = q.r.concat(q.w), multi = q.r.length > 1;
+    return '<fieldset class="opts"><legend class="' + (multi ? "need" : "vh") + '">' + (multi ? "Select " + q.r.length + " answers" : "Select 1 answer") + "</legend>" + it.o.map(function (o, i) {
+      var on = it.a.indexOf(o) >= 0, right = o < q.r.length, cls = mode === "checked" ? (right ? " good" : on ? " bad" : "") : "";
+      var tag = mode === "checked" ? (right ? (on ? "Correct, your answer" : "Correct answer") : on ? "Your answer" : "") : "";
+      return '<label class="opt' + cls + '"><input type="' + (multi ? "checkbox" : "radio") + '" name="opt" value="' + o + '"' + (on ? " checked" : "") + (mode === "checked" ? " disabled" : "") + '><span class="let">' + "ABCDE"[i] + "</span><span>" + md(all[o]) + (tag ? "<em>" + tag + "</em>" : "") + "</span></label>";
+    }).join("") + "</fieldset>";
+  }
+  function scenario(q, k) { var n = k === "RF" ? E.scenarioOf(q, k) : 0, s = window.SCENARIOS[n]; return s ? '<details class="scen"><summary>Scenario: ' + esc(s[0]) + "</summary><p>" + esc(s[1]) + "</p></details>" : ""; }
+  function unsure(q) { return q.note ? '<span class="warn" role="img" aria-label="Less certain answer">!</span> ' : ""; }
+  function explain(q) { return (q.note ? '<div class="note">' + unsure(q) + "<b>Less certain answer</b><p>" + md(q.note) + "</p></div>" : "") + '<div class="why"><b>Why</b><p>' + md(q.why) + '</p></div><div class="ex"><b>Example</b><p>' + md(q.ex) + "</p></div>"; }
+  function startPractice(d) {
+    var p = d === "missed" ? pool(S.exam, 0).filter(function (q) { return S.q[q.id] && !S.q[q.id].ok; }) : pool(S.exam, +d);
+    practice = { k: S.exam, i: 0, right: 0, done: false, items: E.pick(p, d === "0" ? 10 : p.length, S.q).map(function (q) { return { id: q.id, o: E.layout(q), a: [] }; }) };
+    go("#/practice");
+  }
+  function practiceRun() {
+    var P = practice, it = P.items[P.i];
+    if (!it) return '<div class="card center"><h1>Set complete</h1><p class="big">' + P.right + " / " + P.items.length + '</p><p>Questions you missed are saved under "Missed questions".</p><button class="btn main" data-act="end-practice">Back to Practice</button></div>';
+    var q = byId[it.id];
+    return '<button class="back" data-act="end-practice">End set</button><p class="sub">Question ' + (P.i + 1) + " of " + P.items.length + " · " + esc(EX[P.k].d[E.domainOf(q, P.k) - 1][0]) + "</p>" + bar(pct(P.i, P.items.length), "Set progress") +
+      scenario(q, P.k) + '<h2 class="stem">' + unsure(q) + md(q.q) + "</h2>" + options(q, it, P.done ? "checked" : "live") +
+      (P.done ? '<p class="verdict ' + (E.isRight(q, it.a) ? "ok" : "no") + '">' + (E.isRight(q, it.a) ? "Correct" : "Not quite") + "</p>" + explain(q) + '<button class="btn main wide" data-act="next-practice">Next</button>'
+        : '<button class="btn main wide" data-act="check" ' + (it.a.length === q.r.length ? "" : "disabled") + ">Check answer</button>");
+  }
+  function examPage() {
+    var e = EX[S.exam], half = e.items / 2;
+    return "<h1>Mock exam</h1>" + picker("exam") + (S.active ? '<a class="card resume" href="#/run"><b>Exam in progress</b><span>Finish it before you start another.</span><span class=go>Resume</span></a>' : "") +
+      '<div class="card"><h2>How it works</h2><ul><li>Questions follow the official domain weights.</li><li>You can skip, flag, go back and change answers until you submit.</li><li>Questions with more than one answer say how many to select. All must be right to score.</li>' +
+      (e.unscored ? "<li>" + e.unscored + " of the " + e.items + " questions in the full mock are unscored and not identified, as in the real exam.</li>" : "<li>Every question is scored.</li>") +
+      (S.exam === "RF" ? "<li>The real exam uses 4 of 6 published scenarios. This mock covers all six.</li>" : "") +
+      "<li>The clock keeps running if you leave. At zero, your exam is submitted.</li><li>Pass mark: 720 on a scale of 100 to 1,000.</li></ul></div>" +
+      [[e.items, e.minutes, "Full mock"], [half, 60, "Half mock"], [15, Math.round(15 * e.minutes / e.items), "Quick check"]].map(function (m, i) {
+        return '<button class="card line" data-act="start" data-n="' + m[0] + '" data-m="' + m[1] + '"' + (S.active ? " disabled" : "") + "><span><b>" + m[2] + "</b><small>" + m[0] + " questions · " + m[1] + " minutes</small></span></button>";
+      }).join("");
+  }
+  function runPage() {
+    var A = S.active; if (!A) { go("#/exam"); return ""; }
+    var it = A.items[A.i], q = byId[it.id], last = A.i === A.items.length - 1;
+    return '<div class="exbar"><span>' + (A.i + 1) + " / " + A.items.length + '</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + '</b><button class="btn small" data-act="flag" aria-pressed="' + it.f + '">' + (it.f ? "⚑ Flagged" : "⚐ Flag") + "</button></div>" +
+      scenario(q, A.k) + '<h2 class="stem">' + md(q.q) + "</h2>" + options(q, it, "live") +
+      '<div class="row three"><button class="btn" data-act="step" data-v="-1"' + (A.i ? "" : " disabled") + '>Previous</button><a class="btn" href="#/overview">Overview</a><button class="btn main" data-act="step" data-v="1">' + (last ? "Review" : it.a.length ? "Next" : "Skip") + "</button></div>";
+  }
+  function overview() {
+    var A = S.active; if (!A) { go("#/exam"); return ""; }
+    var need = function (i) { return byId[i.id].r.length; };
+    var open = A.items.filter(function (i) { return i.a.length < need(i); }).length, fl = A.items.filter(function (i) { return i.f; }).length;
+    return '<div class="exbar"><span>Overview</span><b id="clock" role="timer" aria-label="Time left">' + clock(A.end - Date.now()) + "</b></div><p>" + open + " unanswered or incomplete · " + fl + ' flagged</p><div class="grid">' + A.items.map(function (i, n) {
+      var st = i.a.length === need(i) ? "done" : i.a.length ? "part" : "";
+      return '<button class="' + st + (i.f ? " flag" : "") + '" data-act="jump" data-v="' + n + '" aria-label="Question ' + (n + 1) + (st === "done" ? ", answered" : st ? ", incomplete" : ", not answered") + (i.f ? ", flagged" : "") + '">' + (n + 1) + "</button>";
+    }).join("") + '</div><div class="row"><a class="btn" href="#/run">Back to questions</a><button class="btn main" data-act="submit">Submit exam</button></div>';
+  }
+  function finish(auto) {
+    var A = S.active; if (!A) return;
+    A.items.forEach(function (i) { mark(byId[i.id], E.isRight(byId[i.id], i.a)); });
+    S.hist.unshift({ k: A.k, at: Date.now(), used: Math.min(Date.now(), A.end) - A.start, items: A.items });
+    S.hist = S.hist.slice(0, 40); S.active = null; save();
+    if (auto) setTimeout(function () { toast("Time is up. Your exam was submitted."); }, 100);
+    go("#/result/0/wrong");
+  }
+  function result(n, f) {
+    var h = S.hist[n]; if (!h) { go("#/progress"); return ""; }
+    var e = EX[h.k], g = E.grade(h.k, e, h.items, byId);
+    var show = h.items.map(function (i, x) { return [i, x]; }).filter(function (p) { return f === "all" || (f === "flagged" ? p[0].f : !E.isRight(byId[p[0].id], p[0].a)); });
+    return '<a class="back" href="#/progress">Progress</a><section class="score ' + (g.pass ? "pass" : "fail") + '"><p>' + e.code + " · " + new Date(h.at).toLocaleDateString() + "</p><p class=big>" + g.score + "</p><p><b>" + (g.pass ? "Pass" : "Below the pass mark") + "</b> · 720 needed</p><p>" + g.right + " of " + g.scored + " scored questions right · " + clock(h.used) + " used</p></section>" +
+      '<p class="fine">The real conversion from raw to scaled marks is not published. This score is an estimate on a straight line, so aim well above 720.</p><h2>By domain</h2>' +
+      e.d.map(function (d, i) { var p = pct(g.d[i][0], g.d[i][1]); return g.d[i][1] ? '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + g.d[i][0] + "/" + g.d[i][1] + "</b></div>" + bar(p, p + "%") + "</div>" : ""; }).join("") +
+      "<h2>Review answers</h2>" + '<div class="tabs" role="group" aria-label="Filter">' + [["wrong", "Missed"], ["flagged", "Flagged"], ["all", "All"]].map(function (x) { return '<a href="#/result/' + n + "/" + x[0] + '"' + (f === x[0] ? ' aria-current="true"' : "") + ">" + x[1] + "</a>"; }).join("") + "</div>" +
+      (show.map(function (p) {
+        var q = byId[p[0].id], ok = E.isRight(q, p[0].a);
+        return '<details class="card"><summary><span><b class="' + (ok ? "ok" : "no") + '">' + (ok ? "✓" : p[0].a.length ? "✗" : "–") + " Question " + (p[1] + 1) + " " + unsure(q) + "</b>" + (p[0].u ? "<small>Unscored</small>" : "") + "<br>" + md(q.q) + "</span></summary>" + options(q, p[0], "checked").replace(/name="opt"/g, 'name="r' + p[1] + '"') + explain(q) + "</details>";
+      }).join("") || '<p class="card center">Nothing here.</p>');
+  }
+  function progress() {
+    var e = EX[S.exam], weak = e.d.map(function (d, i) { return [d[0], mastery(S.exam, i + 1), i + 1]; }).filter(function (w) { return w[1].seen; }).sort(function (a, b) { return a[1].ok / a[1].seen - b[1].ok / b[1].seen; })[0];
+    return "<h1>Progress</h1>" + picker("progress") + (weak ? '<div class="card"><h2>Work on this next</h2><p><b>' + esc(weak[0]) + "</b>: " + weak[1].ok + " right of " + weak[1].seen + ' tried.</p><button class="btn main" data-act="practice" data-d="' + weak[2] + '">Practise it</button></div>' : "") +
+      e.d.map(function (d, i) { var m = mastery(S.exam, i + 1); return '<div class="dom"><div class="split"><span>' + esc(d[0]) + "</span><b>" + m.pct + "%</b></div>" + bar(m.pct, m.pct + "% mastered") + "</div>"; }).join("") +
+      "<h2>Past exams</h2>" + (S.hist.map(function (h, i) { var g = E.grade(h.k, EX[h.k], h.items, byId); return '<a class="card line" href="#/result/' + i + '/wrong"><span><b>' + EX[h.k].code + " · " + g.score + "</b><small>" + (g.pass ? "Pass" : "Below 720") + " · " + h.items.length + " questions · " + new Date(h.at).toLocaleDateString() + "</small></span></a>"; }).join("") || '<p class="sub">No exams yet.</p>') +
+      '<h2>Settings</h2><div class="card"><label class="split">Appearance <select id="theme">' + ["auto", "light", "dark"].map(function (t) { return "<option" + (S.theme === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + '</select></label><hr><p>Progress is saved only on this device. Use a backup to move it.</p><div class="row"><button class="btn" data-act="export">Save backup</button><label class="btn">Restore backup<input id="import" type="file" accept="application/json,.json" class="vh"></label><button class="btn" data-act="reset">Erase progress</button></div>' +
+      (installEvt ? '<button class="btn main" data-act="install">Install app</button>' : '<p class="sub">To install: on iPhone, open in Safari, tap Share, then Add to Home Screen. On Android, use the browser menu.</p>') + "</div>" +
+      '<h2>About</h2><p class="fine">' + window.APP.name + " " + window.APP.version + ". " + QS.length + " original questions and " + CARDS.length + " concept cards. A \"!\" marks an answer that depends on judgement or on features that may change. Blueprints checked " + window.APP.checked + '. Unofficial, and not affiliated with Anthropic or Pearson. Always confirm details in the official exam guide. <a target="_blank" rel="noopener noreferrer" href="' + window.LINKS.register[1] + '">Official exam page</a></p>';
+  }
+
+  // ---------- render ----------
+  var NAV = [["", "Home"], ["learn", "Learn"], ["practice", "Practice"], ["exam", "Exam"], ["progress", "Progress"]];
+  function render(keep) {
+    var h = location.hash.slice(2).split("/"), r = h[0] || "", live = r === "run" || r === "overview";
+    if (S.active && Date.now() >= S.active.end) return finish(true);
+    var html = r === "learn" ? learn() : r === "cards" ? cardsPage(h[1] === "q" ? "q" : "c", EX[S.exam].d[+h[2] - 1] ? +h[2] : 0) : r === "practice" ? practicePage() : r === "exam" ? examPage() :
+      r === "run" ? runPage() : r === "overview" ? overview() : r === "result" ? result(+h[1] || 0, ["all", "flagged"].indexOf(h[2]) >= 0 ? h[2] : "wrong") : r === "progress" ? progress() : home();
+    if (!html) return;
+    if (!keep) $("#toast").classList.remove("on");
+    app.innerHTML = html;
+    document.body.classList.toggle("live", live);
+    $("#top").innerHTML = '<a href="#/" class="brand"><img src="icons/icon.svg" alt="" width="28" height="28">' + window.APP.name + "</a>";
+    var cur = r === "cards" ? "learn" : r === "result" ? "progress" : r;
+    $("#nav").innerHTML = NAV.map(function (n) { return '<a href="#/' + n[0] + '"' + (cur === n[0] ? ' aria-current="page"' : "") + ">" + n[1] + "</a>"; }).join("");
+    clearInterval(tick);
+    if (live) tick = setInterval(function () {
+      var A = S.active; if (!A) return clearInterval(tick);
+      var left = A.end - Date.now(), c = $("#clock"); if (left <= 0) return finish(true);
+      if (c) { c.textContent = clock(left); c.classList.toggle("low", left < 3e5); }
+    }, 500);
+    if (!keep) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
+  }
+  function theme() { if (S.theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = S.theme; }
+
+  var ACT = {
+    exam: function (b) { S.exam = b.dataset.k; deck = null; practice = null; save(); go("#/" + b.dataset.r); },
+    practice: function (b) { startPractice(b.dataset.d); },
+    check: function () { var it = practice.items[practice.i], q = byId[it.id], ok = E.isRight(q, it.a); practice.done = true; if (ok) practice.right++; mark(q, ok); save(); render(true); var v = $(".verdict"); if (v) v.scrollIntoView({ block: "center" }); },
+    "next-practice": function () { practice.i++; practice.done = false; render(); },
+    "end-practice": function () { practice = null; render(); },
+    flip: function () { deck.flip = true; render(true); },
+    rate: function (b) {
+      var c = deck.list[deck.i], s = S.c[c.id] || { b: 0, due: 0 }, v = +b.dataset.v;
+      s.b = v ? Math.min(5, s.b + v) : 0; s.due = v ? Date.now() + [0, 1, 3, 7, 14, 30][s.b] * DAY : 0;
+      S.c[c.id] = s; if (!v) deck.list.push(c); deck.i++; deck.flip = false; save(); render();
+    },
+    "again-deck": function () { var p = location.hash.split("/"); deck.list = E.shuffle((p[2] === "q" ? QS : CARDS).filter(function (c) { return E.inDomain(c, S.exam, +p[3] || 0); })); deck.i = 0; deck.flip = false; render(); },
+    start: function (b) { if (S.active) return; var n = +b.dataset.n, now = Date.now(); S.active = { k: S.exam, start: now, end: now + b.dataset.m * 6e4, i: 0, items: E.buildExam(S.exam, EX[S.exam], QS, n, S.q) }; save(); go("#/run"); },
+    flag: function () { var it = S.active.items[S.active.i]; it.f = !it.f; save(); render(true); },
+    step: function (b) { var A = S.active, n = A.i + +b.dataset.v; if (n >= A.items.length) return go("#/overview"); if (n >= 0) { A.i = n; save(); render(); } },
+    jump: function (b) { S.active.i = +b.dataset.v; save(); go("#/run"); },
+    submit: function () {
+      var o = S.active.items.filter(function (i) { return i.a.length < byId[i.id].r.length; }).length;
+      ask("Submit your exam?", o ? o + (o === 1 ? " question is" : " questions are") + " unanswered or incomplete and will be marked wrong." : "You have answered every question. You can't change answers after this.", "Submit", "Keep working", function () { finish(false); });
+    },
+    export: function () { var a = document.createElement("a"), u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })); a.href = u; a.download = "clauditorium-backup.json"; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 1000); },
+    reset: function () { ask("Erase all progress?", "This removes your answers, cards, exam dates and past exams from this device. It can't be undone.", "Erase", "Cancel", function () { S = clean({ theme: S.theme }); practice = deck = null; save(); render(); toast("Progress erased"); }); },
+    install: function () { if (installEvt) { installEvt.prompt(); installEvt = null; render(true); } }
+  };
+  document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-act]"); if (b && !b.disabled) ACT[b.dataset.act](b); });
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.name === "opt") {
+      var live = location.hash === "#/run", it = live ? S.active.items[S.active.i] : practice.items[practice.i], q = byId[it.id], v = +t.value;
+      if (t.type === "radio") it.a = [v];
+      else if (!t.checked) it.a = it.a.filter(function (x) { return x !== v; });
+      else if (it.a.length >= q.r.length) { t.checked = false; return toast("Select only " + q.r.length + ". Clear one first."); }
+      else it.a.push(v);
+      if (live) { save(); var nx = $('[data-act=step][data-v="1"]'); if (nx && S.active.i < S.active.items.length - 1) nx.textContent = it.a.length ? "Next" : "Skip"; }
+      else $("[data-act=check]").disabled = it.a.length !== q.r.length;
+    } else if (t.dataset.date) { if (t.value) S.dates[t.dataset.date] = t.value; else delete S.dates[t.dataset.date]; save(); render(true); }
+    else if (t.id === "theme") { S.theme = t.value; save(); theme(); }
+    else if (t.id === "import" && t.files[0]) t.files[0].text().then(function (x) {
+      var d = JSON.parse(x); if (!d || typeof d !== "object" || !d.q || !Array.isArray(d.hist)) throw 0;
+      ask("Restore this backup?", "It replaces the progress on this device.", "Restore", "Cancel", function () { S = clean(d); practice = deck = null; save(); theme(); render(); toast("Backup restored"); });
+    }).catch(function () { toast("That file is not a Clauditorium backup"); });
+  });
+  window.addEventListener("hashchange", function () { render(); });
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (location.hash === "#/progress") render(true); });
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () {});
+  theme(); render();
+})();

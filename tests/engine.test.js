@@ -1,0 +1,27 @@
+// Run: node tests/engine.test.js
+const assert = require("assert"), path = require("path"); global.window = global;
+["data/blueprint", "data/q-associate", "data/q-agents", "data/q-build", "data/q-operate", "data/q-extra", "data/cards", "engine"].forEach(f => require(path.join(__dirname, "..", f + ".js")));
+const E = Engine, byId = Object.fromEntries(QUESTIONS.map(q => [q.id, q]));
+assert.equal(Object.keys(byId).length, QUESTIONS.length, "question ids are unique");
+assert.equal(new Set(CARDS.map(c => c.id)).size, CARDS.length, "card ids are unique");
+QUESTIONS.forEach(q => { assert(q.why && q.ex, q.q); assert.equal(q.r.length + q.w.length, q.r.length > 1 ? 5 : 4, q.q); assert.equal(q.r.length === 2, /\bTWO\b/.test(q.q), q.q); });
+for (const [k, e] of Object.entries(EXAMS)) {
+  assert.equal(e.d.reduce((a, d) => a + d[1], 0), 100); assert.equal(e.d.reduce((a, d) => a + d[2], 0), e.items);
+  e.d.forEach((d, i) => { assert(CARDS.some(c => E.inDomain(c, k, i + 1)), "cards for " + k + (i + 1)); d[4].forEach(l => assert(LINKS[l], l)); });
+  for (const n of [e.items, e.items / 2, 15]) for (let t = 0; t < 50; t++) {
+    const x = E.buildExam(k, e, QUESTIONS, n, {});
+    assert.equal(x.length, n); assert.equal(new Set(x.map(i => i.id)).size, n, "no repeats");
+    const got = e.d.map((_, i) => x.filter(it => E.domainOf(byId[it.id], k) === i + 1).length);
+    assert.deepEqual(got, E.quotas(e, n)); assert.equal(x.filter(i => i.u).length, Math.round(e.unscored * n / e.items));
+    x.forEach(i => { i.a = byId[i.id].r.map((_, j) => j); });
+    assert.equal(E.grade(k, e, x, byId).score, 1000);
+    x.forEach(i => { i.a = []; }); assert.equal(E.grade(k, e, x, byId).score, 100);
+  }
+}
+const two = QUESTIONS.find(q => q.r.length === 2);
+assert(E.isRight(two, [1, 0])); assert(!E.isRight(two, [0])); assert(!E.isRight(two, [0, 2]));
+assert(E.scaled(41, 60) < 720 && E.scaled(42, 60) >= 720);
+assert(!global.NOTE_ERRORS, "notes match one question each: " + global.NOTE_ERRORS);
+assert.equal(new Set(QUESTIONS.map(q => q.q)).size, QUESTIONS.length, "no repeated questions");
+QUESTIONS.forEach(q => assert.equal(new Set(q.r.concat(q.w)).size, q.r.length + q.w.length, "no repeated options: " + q.q));
+console.log("All checks passed:", QUESTIONS.length, "questions,", CARDS.length, "cards");
