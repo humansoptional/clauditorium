@@ -1,6 +1,6 @@
 // Exam blueprints. Weights and item counts follow the exam guides in force after 7 December 2026.
 // d: [domain name, weight %, full-mock question count, [study notes], [doc link keys]]
-window.APP = { name: "Clauditorium", version: "1.8.0", checked: "25 December 2026" };
+window.APP = { name: "Clauditorium", version: "1.9.0", checked: "28 December 2026" };
 
 window.LINKS = {
   prompt: ["Prompt engineering overview", "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview"],
@@ -72,7 +72,7 @@ window.EXAMS = {
       ["Runtime Guardrails and Production Security", 11, 8, ["Avoid combining private data, untrusted input and an outbound channel.", "Enforce irreversible-action limits in code.", "Prefer workload identity to static keys.", "Tune guardrails on both false positives and false negatives."], ["hooks", "owasp"]],
       ["Agent Fleet Operations for Software Delivery", 10, 7, ["One worktree per parallel agent.", "Split work along file boundaries to avoid conflicts.", "Run AI review in shadow mode before it gates merges.", "Use managed settings for organization-wide policy."], ["settings", "perms", "headless", "mcp"]]
     ] },
-  RF: { code: "CCAR-F", name: "Architect", level: "Foundations", items: 60, unscored: 0, minutes: 120, fee: 125, guide: "v1.1, effective Nov 2026", who: "Solution architects who design and implement Claude applications.",
+  RF: { code: "CCAR-F", name: "Architect", level: "Foundations", items: 60, unscored: 0, minutes: 120, fee: 125, guide: "v1.2, effective Dec 2026", who: "Solution architects who design and implement Claude applications.",
     d: [
       ["Agentic Architecture & Orchestration", 27, 16, ["Drive the loop from `stop_reason`, never from the wording of the reply.", "Subagents do not see the parent conversation. Pass what they need.", "Use hooks or gates when a rule must always hold.", "Fork a session to compare approaches from the same starting point."], ["subagents", "sessions", "hooks", "stop"]],
       ["Tool Design & MCP Integration", 18, 11, ["Descriptions should cover purpose, inputs, examples and limits.", "Structured errors say what failed and whether to retry.", "An empty result is not an error.", "Use Grep for content, Glob for file names, Edit for targeted changes."], ["tools", "mcp"]],

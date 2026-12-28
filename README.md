@@ -14,7 +14,6 @@ The clock stops when you pause, leave the exam or are inactive for 5 minutes. Th
 ## What is estimated
 - The raw-to-scaled conversion is not published. The app uses `100 + 900 x share correct`.
 - Partial credit is not published. The app gives a mark only when every selection is right.
-- Developer Professional (CCDV-P) weights come from one unofficial copy of the guide.
 - The real Architect Foundations exam draws 4 of 6 scenarios. The full mock covers all six.
 
 ## Questions
